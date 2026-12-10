@@ -8,7 +8,7 @@ export default function Cart() {
 
   if (!items.length) {
     return (
-      <main className="flex min-h-[65vh] flex-col items-center justify-center gap-4 bg-mall-900 px-4 text-center">
+      <main className="customer-cart-page flex min-h-[65vh] flex-col items-center justify-center gap-4 bg-mall-900 px-4 text-center">
         <ShoppingBag size={44} className="text-cream/30" aria-hidden="true" />
         <p className="font-display text-3xl text-cream">Your cart is empty</p>
         <p className="max-w-sm text-sm leading-relaxed text-cream/80">Find something you love across the Azard Stores digital mall, then come back here to review your order.</p>
@@ -20,7 +20,7 @@ export default function Cart() {
   }
 
   return (
-    <main className="min-h-screen bg-mall-900">
+    <main className="customer-cart-page min-h-screen bg-mall-900">
       <div className="mx-auto max-w-6xl px-4 py-7 sm:px-6 sm:py-10">
         <header className="mb-7 flex flex-wrap items-end justify-between gap-4 border-b border-cream/15 pb-5 sm:mb-9 sm:pb-6">
           <div>

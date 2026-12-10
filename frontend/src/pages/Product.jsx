@@ -284,7 +284,7 @@ export default function Product() {
   }
 
   return (
-    <div className="min-h-screen bg-mall-900">
+    <div className="customer-product-page min-h-screen bg-mall-900">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-10">
 
         {/* Breadcrumbs */}

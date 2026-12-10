@@ -1,7 +1,7 @@
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useEffect, useRef, useState } from "react";
 import {
-  LayoutDashboard, Layers, Store, Package, ShoppingBag, LogOut, Tag, Award, Users, Settings, BarChart3, Sparkles, Home, Menu, X, Truck, ClipboardList, ArrowRightLeft, Warehouse,
+  LayoutDashboard, Layers, Store, Package, ShoppingBag, LogOut, Tag, Award, Users, Settings, BarChart3, Sparkles, Home, Menu, X, Truck, ClipboardList, ArrowRightLeft, Warehouse, PanelLeftClose, PanelLeftOpen,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 
@@ -38,6 +38,7 @@ export default function AdminLayout() {
   const navigate = useNavigate();
   const location = useLocation();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [desktopNavOpen, setDesktopNavOpen] = useState(true);
   const mobileMenuButtonRef = useRef(null);
   const firstMobileLinkRef = useRef(null);
   const isHomepageArea = ["/admin/homepage", "/admin/home-sections", "/admin/hero", "/admin/home-content"]
@@ -70,14 +71,22 @@ export default function AdminLayout() {
     <div className="min-h-screen bg-mall-900 flex">
 
       {/* ── Sidebar ───────────────────────────────────────────────── */}
-      <aside className="sticky top-0 hidden h-screen w-56 shrink-0 flex-col border-r border-cream/10 bg-mall-900 px-3 py-5 md:flex">
+      <aside id="desktop-admin-sidebar" className={`${desktopNavOpen ? "hidden md:flex" : "hidden"} sticky top-0 h-screen w-56 shrink-0 flex-col border-r border-cream/10 bg-mall-900 px-3 py-5`}>
         {/* Brand */}
-        <div className="mb-6 flex h-12 items-center border-b border-cream/8 px-3 pb-4">
-          <div className="min-w-0">
-            <p className="mb-1 font-mono-tag text-[9px] uppercase tracking-[0.22em] text-mall-orange">Admin Panel</p>
-            <p className="font-display text-[16px] leading-none text-cream">Azard Stores</p>
-          </div>
-        </div>
+        <button
+          type="button"
+          aria-expanded={desktopNavOpen}
+          aria-controls="desktop-admin-sidebar"
+          aria-label="Toggle admin sidebar"
+          onClick={() => setDesktopNavOpen((open) => !open)}
+          className="mb-6 flex h-12 w-full items-center justify-between border-b border-cream/8 px-3 pb-4 text-left transition hover:bg-mall-800/35 focus-visible:outline focus-visible:outline-2 focus-visible:outline-mall-accent"
+        >
+          <span className="min-w-0">
+            <span className="mb-1 block font-mono-tag text-[9px] uppercase tracking-[0.22em] text-mall-orange">Admin Panel</span>
+            <span className="block font-display text-[16px] leading-none text-cream">Azard Stores</span>
+          </span>
+          <PanelLeftClose size={17} aria-hidden="true" className="shrink-0 text-cream/45" />
+        </button>
 
         {/* Nav */}
         <nav aria-label="Admin navigation" className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-0.5 pb-4 pr-1">
@@ -209,7 +218,25 @@ export default function AdminLayout() {
 
       {/* ── Main content ──────────────────────────────────────────── */}
       <main className="min-h-screen min-w-0 flex-1 overflow-auto pt-16 md:pt-0">
-        <div className="mx-auto max-w-5xl px-4 pb-8 pt-4 sm:px-6 sm:py-10">
+        <div className={`sticky top-0 z-30 border-b border-cream/10 bg-mall-900/95 backdrop-blur ${desktopNavOpen ? "hidden" : "hidden md:block"}`}>
+          <div className="mx-auto flex max-w-5xl justify-start px-4 py-2 sm:px-6">
+            <button
+              type="button"
+              aria-expanded={false}
+              aria-controls="desktop-admin-sidebar"
+              aria-label="Show admin sidebar"
+              onClick={() => setDesktopNavOpen((open) => !open)}
+              className="flex min-h-10 items-center gap-3 border border-cream/10 px-3 text-left transition hover:border-cream/20 hover:bg-mall-800/70 focus-visible:outline focus-visible:outline-2 focus-visible:outline-mall-accent"
+            >
+              <span>
+                <span className="mb-1 block font-mono-tag text-[9px] uppercase tracking-[0.22em] text-mall-orange">Admin Panel</span>
+                <span className="block font-display text-[16px] leading-none text-cream">Azard Stores</span>
+              </span>
+              <PanelLeftOpen size={17} aria-hidden="true" className="shrink-0 text-cream/45" />
+            </button>
+          </div>
+        </div>
+        <div className="mx-auto max-w-5xl px-4 pb-8 pt-4 sm:px-6 sm:pt-8">
           <Outlet />
         </div>
       </main>

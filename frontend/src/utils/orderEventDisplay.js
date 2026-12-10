@@ -11,6 +11,8 @@ const EVENT_LABELS = {
   order_placed: "Order received",
   order_created: "Order received",
   availability_confirmed: "Availability confirmed",
+  availability_issue: "Availability update",
+  quote_issued: "Confirmed quote ready",
   item_loaded: "Item prepared",
   order_confirmed: "Availability confirmed",
   payment_received: "Payment confirmed",

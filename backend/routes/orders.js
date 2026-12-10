@@ -21,8 +21,9 @@ const { parseListQuery, queryText, escapeRegex } = require("../utils/listQuery")
 const { customerOrderView } = require("../utils/customerOrderView");
 const { normalizeReturnInspectionLines, applyReturnInspection } = require("../utils/returnInventory");
 const { allocateStock, shopStockEntries } = require("../utils/productInventory");
-const { cancelLinkedStockRequest, expireLinkedStockOrder, stockRequestBelongsToUser } = require("../utils/stockRequest");
+const { cancelLinkedStockRequest, expireLinkedStockOrder, stockRequestBelongsToUser, stockRequestQuoteItems } = require("../utils/stockRequest");
 const { loadingQueueFilter, incompleteLoadingItems, validateLoadedQuantity } = require("../utils/loadingQueue");
+const { adminOrdersVisibilityFilter } = require("../utils/orderVisibility");
 
 const router = express.Router();
 
@@ -232,6 +233,7 @@ router.post(
         : guestInfo;
       let stockRequest = null;
       let linkedStockOrder = null;
+      let quoteItems = [];
       if (req.body.stockRequestId) {
         stockRequest = await StockRequest.findById(req.body.stockRequestId);
         if (!stockRequest) {
@@ -267,7 +269,8 @@ router.post(
             const err = new Error("Stock request not found"); err.statusCode = 404; throw err;
           }
         }
-        if (items.length !== stockRequest.items.length) {
+        quoteItems = stockRequestQuoteItems(stockRequest.items);
+        if (items.length !== quoteItems.length) {
           const err = new Error("The cart changed after the stock quote was issued. Request a new quote."); err.statusCode = 409; throw err;
         }
       }
@@ -352,7 +355,7 @@ router.post(
 
         let quoteItem = null;
         if (stockRequest) {
-          quoteItem = stockRequest.items.find((line) =>
+          quoteItem = quoteItems.find((line) =>
             String(line.product) === String(product._id)
             && ((line.variantId ? String(line.variantId) : null) === (variant ? String(variant._id) : null))
           );
@@ -613,7 +616,7 @@ router.post(
 // GET /api/orders/export - admin only. Exports all orders as CSV.
 router.get("/export", protect, requireRole("admin"), async (req, res, next) => {
   try {
-    const orders = await Order.find().populate("user", "name email").sort({ createdAt: -1 });
+    const orders = await Order.find(adminOrdersVisibilityFilter()).populate("user", "name email").sort({ createdAt: -1 });
 
     const csv = toCsv(orders, [
       { label: "Order ID", value: (o) => o._id.toString().slice(-6).toUpperCase() },
@@ -685,7 +688,12 @@ router.get("/review", protect, requireRole("admin"), async (req, res, next) => {
       ],
     }).select("_id");
     if (invalidCustomerUsers.length) flagsQuery.push({ user: { $in: invalidCustomerUsers.map((user) => user._id) } });
-    const filter = { $or: flagsQuery };
+    const filter = {
+      $and: [
+        adminOrdersVisibilityFilter(),
+        { $or: flagsQuery },
+      ],
+    };
     const { search, page, limit } = parseListQuery(req.query);
     if (search) {
       const escaped = escapeRegex(search);
@@ -696,14 +704,14 @@ router.get("/review", protect, requireRole("admin"), async (req, res, next) => {
           { phone: { $regex: escaped, $options: "i" } },
         ],
       }).select("_id");
-      filter.$and = [{
+      filter.$and.push({
         $or: [
           { "guestInfo.name": { $regex: escaped, $options: "i" } },
           { "guestInfo.email": { $regex: escaped, $options: "i" } },
           { "guestInfo.phone": { $regex: escaped, $options: "i" } },
           { user: { $in: matchingUsers.map((user) => user._id) } },
         ],
-      }];
+      });
     }
     const [orders, total] = await Promise.all([
       Order.find(filter).populate("user", "name email phone").sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit),
@@ -731,7 +739,7 @@ router.get("/my", protect, async (req, res, next) => {
       ],
     })
       .populate("replacementOrder", "status totalAmount replacementPriceDifference")
-      .populate("stockRequest", "status quoteExpiresAt items.name items.variantName items.quantity items.confirmedQuantity items.confirmedCustomerPrice")
+      .populate("stockRequest", "status customerDecision quoteExpiresAt items.name items.variantName items.quantity items.confirmedQuantity items.confirmedCustomerPrice items.availabilityStatus items.unavailableReason")
       .sort({ createdAt: -1 });
     await Promise.all(orders.map(normalizeUnconfirmedPaystackSettlement));
     res.json(orders.map(customerOrderView));
@@ -771,15 +779,17 @@ router.get("/:id/track", orderLookupLimiter, async (req, res, next) => {
   }
 });
 
-// GET /api/orders - admin only, all orders
+// GET /api/orders - admin only, orders beyond the stock-request checkout stage
 router.get("/", protect, requireRole("admin"), async (req, res, next) => {
   try {
     const { status: rawStatus } = req.query;
     const { search, page, limit } = parseListQuery(req.query);
     const status = typeof rawStatus === "string" ? rawStatus : "";
-    const filter = {};
-    if (status === "loading") Object.assign(filter, loadingQueueFilter());
-    else if (status) filter.status = status;
+    let filter = status === "loading"
+      ? loadingQueueFilter()
+      : status
+        ? { $and: [adminOrdersVisibilityFilter(), { status }] }
+        : adminOrdersVisibilityFilter();
     if (search) {
       const trimmed = search;
       // Guest orders store the name directly; registered-customer orders
@@ -788,12 +798,19 @@ router.get("/", protect, requireRole("admin"), async (req, res, next) => {
       const escaped = escapeRegex(trimmed);
       const matchingUsers = await User.find({ name: { $regex: escaped, $options: "i" } }).select("_id");
 
-      filter.$or = [
+      filter = {
+        $and: [
+        filter,
+        {
+          $or: [
         { "guestInfo.name": { $regex: escaped, $options: "i" } },
         { user: { $in: matchingUsers.map((u) => u._id) } },
         // Matches the short reference shown in the UI (last 6 chars of _id).
         { $expr: { $regexMatch: { input: { $toString: "$_id" }, regex: escaped, options: "i" } } },
-      ];
+          ],
+        },
+        ],
+      };
     }
 
     const skip = (page - 1) * limit;

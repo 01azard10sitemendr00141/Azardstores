@@ -295,7 +295,7 @@ function CheckoutForm() {
   );
 
   return (
-    <main className="min-h-screen bg-mall-900">
+    <main className="customer-checkout-page min-h-screen bg-mall-900">
       <div className="mx-auto max-w-6xl px-3 py-6 sm:px-6 sm:py-10">
         <header className="mb-5 border-b border-cream/15 pb-5 sm:mb-7 sm:pb-6">
           <Link to="/cart" className="mb-4 inline-flex min-h-11 items-center gap-2 rounded text-sm text-cream/80 transition hover:text-mall-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mall-accent">

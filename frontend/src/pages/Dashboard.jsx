@@ -11,17 +11,10 @@ import { connectRealtime } from "../api/realtime";
 import { isValidPassword } from "../utils/passwordPolicy";
 import StripProductCard from "../components/StripProductCard";
 import VerificationCenter from "../components/VerificationCenter";
-import OrderStatusTracker from "../components/OrderStatusTracker";
-import AvailabilityIssueActions from "../components/AvailabilityIssueActions";
-import DeliveryIssuePanel from "../components/DeliveryIssuePanel";
-import PaymentFailurePanel from "../components/PaymentFailurePanel";
-import ReturnRequestForm from "../components/ReturnRequestForm";
-import CustomerCancellationForm from "../components/CustomerCancellationForm";
 import AccountSetupPanel from "../components/AccountSetupPanel";
-import { customerOrderEvents, customerRequestStatus, getCustomerOrderMessage, getCustomerPaymentSummary, getCustomerReturnMessage, orderEventLabel, orderEventNote, storeBalanceCreditAmount } from "../utils/orderEventDisplay";
-import { isReturnWindowOpen } from "../utils/returnWindow";
-import { getAvailableReturnQuantities } from "../utils/returnQuantities";
+import { customerOrderEvents, getCustomerOrderMessage, getCustomerPaymentSummary, orderEventLabel, storeBalanceCreditAmount } from "../utils/orderEventDisplay";
 import { getWishlist, isWishlistStorageAvailable, replaceWishlist, subscribeToWishlist } from "../utils/wishlist";
+import { mergeCustomerOrderEntries, orderNeedsAttention } from "../utils/customerOrderDisplay";
 
 // â”€â”€â”€ Status config â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 const STATUS = {
@@ -276,75 +269,50 @@ function BillingTab({ user }) {
   );
 }
 
-function StockRequestsPanel({ requests, loading, error, onRetry }) {
-  if (!loading && !error && requests.length === 0) return null;
+function StockRequestEntry({ request }) {
+  const items = Array.isArray(request.items) ? request.items : [];
+  const status = {
+    checking: { label: "Checking availability", tone: "text-mall-accent border-mall-accent/25 bg-mall-accent/10" },
+    partial: { label: "Checking availability", tone: "text-mall-accent border-mall-accent/25 bg-mall-accent/10" },
+    customer_action: { label: "Your choice needed", tone: "text-amber-100 border-amber-300/25 bg-amber-300/10" },
+    quoted: { label: "Quote ready", tone: "text-emerald-200 border-emerald-300/25 bg-emerald-300/10" },
+    expired: { label: "Expired", tone: "text-cream/55 border-cream/10 bg-cream/[0.03]" },
+    released: { label: "Released", tone: "text-cream/55 border-cream/10 bg-cream/[0.03]" },
+    cancelled: { label: "Cancelled", tone: "text-cream/55 border-cream/10 bg-cream/[0.03]" },
+    converted: { label: "Checkout completed", tone: "text-emerald-200 border-emerald-300/20 bg-emerald-300/5" },
+  }[request.status] || { label: "Availability request", tone: "text-cream/60 border-cream/15 bg-cream/5" };
+  const action = request.status === "customer_action"
+    ? "Choose next step"
+    : request.status === "quoted"
+      ? "Review quote"
+      : "View request";
+  const itemSummary = items.slice(0, 2).map((item) => item.name).filter(Boolean).join(" · ");
 
-  const statusConfig = {
-    checking: { label: "I'm checking availability", tone: "text-mall-accent border-mall-accent/25 bg-mall-accent/10", step: 1 },
-    partial: { label: "I'm confirming the remaining items", tone: "text-amber-200 border-amber-300/25 bg-amber-300/10", step: 1 },
-    quoted: { label: "Quote ready to review", tone: "text-emerald-200 border-emerald-300/25 bg-emerald-300/10", step: 2 },
-    expired: { label: "Quote expired", tone: "text-amber-200/75 border-amber-200/15 bg-amber-200/5", terminal: true },
-    released: { label: "Stock hold released", tone: "text-cream/55 border-cream/10 bg-cream/[0.03]", terminal: true },
-    cancelled: { label: "Request cancelled", tone: "text-red-200/75 border-red-300/15 bg-red-300/5", terminal: true },
-  };
-  const progressSteps = ["Submitted", "Checking availability", "Quote ready"];
-
-  return (
-    <section aria-labelledby="submitted-orders-heading" className="mb-6 rounded-2xl border border-cream/10 bg-mall-900/55 p-4 shadow-[0_16px_45px_rgba(0,0,0,0.12)] sm:p-6">
-      <div className="flex flex-col gap-2 border-b border-cream/10 pb-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="font-mono-tag text-[9px] uppercase tracking-[0.2em] text-mall-accent/75">Availability desk</p>
-          <h3 id="submitted-orders-heading" className="mt-1 font-display text-xl text-cream sm:text-2xl">Your submitted orders</h3>
-        </div>
-        <p className="max-w-sm text-xs leading-relaxed text-cream/45 sm:text-right">Availability and price are confirmed before checkout or payment.</p>
+  return <article className="grid gap-3 border-b border-cream/10 border-l-2 border-l-mall-accent/50 px-3 py-4 transition hover:bg-cream/[0.02] sm:px-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
+    <div className="min-w-0">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <p className="font-mono-tag text-[9px] uppercase tracking-[0.12em] text-cream/65">Request #{String(request._id).slice(-6).toUpperCase()}</p>
+        <span className={`inline-flex items-center rounded-full border px-2 py-0.5 font-mono-tag text-[9px] uppercase tracking-[0.06em] ${status.tone}`}>{status.label}</span>
       </div>
-      {loading && <p className="mt-3 text-xs text-cream/45">Loading your requests…</p>}
-      {error && <div role="alert" className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300/20 bg-amber-300/5 px-3 py-3 text-xs text-amber-100"><span>{error}</span><button type="button" onClick={onRetry} className="min-h-10 rounded-lg border border-cream/15 px-3 text-cream/75 transition hover:border-cream/30 hover:bg-cream/5 focus:outline-none focus:ring-2 focus:ring-mall-accent/60">Try again</button></div>}
-      {requests.length > 0 && (
-        <div className="mt-5 grid gap-3">
-          {requests.map((request) => {
-            const config = statusConfig[request.status] || { label: "Request in progress", tone: "text-cream/70 border-cream/15 bg-cream/5", step: 1 };
-            const items = Array.isArray(request.items) ? request.items : [];
-            return <article key={request._id} className="rounded-xl border border-cream/10 bg-mall-800/70 p-4 transition hover:border-cream/20 sm:p-5">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                <div className="min-w-0">
-                  <p className="font-mono-tag text-[9px] uppercase tracking-[0.16em] text-cream/35">Submitted request</p>
-                  <h4 className="mt-1 text-sm font-medium text-cream">Order #{String(request._id).slice(-6).toUpperCase()}</h4>
-                  <p className="mt-1 text-[11px] text-cream/40">{new Date(request.createdAt).toLocaleDateString("en-KE", { day: "numeric", month: "short", year: "numeric" })} <span className="px-1 text-cream/20">·</span> {items.length} item{items.length === 1 ? "" : "s"}</p>
-                </div>
-                <span role="status" className={`inline-flex w-fit items-center rounded-full border px-2.5 py-1.5 font-mono-tag text-[9px] uppercase tracking-[0.08em] ${config.tone}`}>{config.label}</span>
-              </div>
-              {!config.terminal && <div className="mt-5 rounded-lg border border-cream/8 bg-mall-900/45 px-3 py-3">
-                <div className="flex items-start">
-                  {progressSteps.map((step, index) => <div key={step} className="flex min-w-0 flex-1 items-start">
-                    <div className="flex min-w-0 flex-col items-center gap-1.5">
-                      <span className={`flex h-6 w-6 items-center justify-center rounded-full border text-[10px] ${index <= config.step ? "border-mall-accent bg-mall-accent text-mall-900" : "border-cream/20 text-cream/35"}`}>{index < config.step ? "✓" : index + 1}</span>
-                      <span className={`text-center text-[9px] leading-tight ${index <= config.step ? "text-cream/70" : "text-cream/35"}`}>{step}</span>
-                    </div>
-                    {index < progressSteps.length - 1 && <span className={`mt-3 h-px flex-1 ${index < config.step ? "bg-mall-accent/70" : "bg-cream/15"}`} />}
-                  </div>)}
-                </div>
-              </div>}
-              <div className="mt-4 flex flex-col gap-4 border-t border-cream/8 pt-4 sm:flex-row sm:items-end sm:justify-between">
-                <ul className="min-w-0 space-y-1.5" aria-label="Requested items">
-                  {items.slice(0, 3).map((item, index) => <li key={item._id || `${item.name}-${index}`} className="truncate text-xs text-cream/60">{item.name}{item.variantName ? ` · ${item.variantName}` : ""} <span className="text-cream/30">× {item.quantity}</span></li>)}
-                  {items.length > 3 && <li className="text-xs text-cream/35">+ {items.length - 3} more item{items.length - 3 === 1 ? "" : "s"}</li>}
-                </ul>
-                <Link to={`/stock-request/${request._id}`} className={`inline-flex min-h-10 shrink-0 items-center justify-center gap-1 rounded-lg px-3 py-2 text-xs font-medium transition focus:outline-none focus:ring-2 focus:ring-mall-accent/60 ${request.status === "quoted" ? "bg-mall-accent text-mall-900 hover:bg-mall-accent/90" : "border border-cream/15 text-cream/75 hover:border-mall-accent/50 hover:text-cream"}`}>View request status <ChevronRight size={14} /></Link>
-              </div>
-            </article>;
-          })}
-        </div>
-      )}
-    </section>
-  );
+      <p className="mt-1 truncate text-xs text-cream/80">{itemSummary || "Availability request"}{items.length > 2 ? ` +${items.length - 2} more` : ""}</p>
+      <p className="mt-1 text-[11px] text-cream/45">
+        {new Date(request.createdAt).toLocaleDateString("en-KE", { day: "numeric", month: "short", year: "numeric" })}
+        <span className="px-1 text-cream/25">·</span>
+        {items.length} item{items.length === 1 ? "" : "s"}
+        {["checking", "partial"].includes(request.status) && <span className="text-cream/45"> · No payment due while checking</span>}
+        {request.status === "customer_action" && <span className="text-amber-100/70"> · A choice is needed to continue</span>}
+      </p>
+    </div>
+    <Link to={`/stock-request/${request._id}`} className={`inline-flex min-h-10 w-fit shrink-0 items-center justify-center gap-1 rounded-lg px-3 text-xs font-medium transition focus:outline-none focus:ring-2 focus:ring-mall-accent/60 ${["customer_action", "quoted"].includes(request.status) ? "bg-mall-accent text-mall-900 hover:bg-mall-accent/90" : "border border-cream/15 text-cream/75 hover:border-mall-accent/50 hover:text-cream"}`}>
+      {action}<ChevronRight size={14} />
+    </Link>
+  </article>;
 }
 
 function OrdersTab() {
   const { user } = useAuth();
   const location = useLocation();
   const submittedStockRequest = location.state?.submittedStockRequest;
-  const accountSetupRequired = user?.accountSetupStage && user.accountSetupStage !== "complete";
   const [orders, setOrders] = useState([]);
   const [stockRequests, setStockRequests] = useState(() => submittedStockRequest ? [submittedStockRequest] : []);
   const [stockRequestsLoading, setStockRequestsLoading] = useState(true);
@@ -353,17 +321,11 @@ function OrdersTab() {
   const ordersRef = useRef(orders);
   ordersRef.current = orders;
   const [loading, setLoading] = useState(true);
-  const [expanded, setExpanded] = useState(null);
-  const [actionMessage, setActionMessage] = useState("");
-  const [payingOrderId, setPayingOrderId] = useState(null);
-  const [paymentAction, setPaymentAction] = useState(null);
-  const [returningOrder, setReturningOrder] = useState(null);
-  const [submittingReturn, setSubmittingReturn] = useState(false);
-  const [cancellationOrder, setCancellationOrder] = useState(null);
-  const [submittingCancellation, setSubmittingCancellation] = useState(false);
   const [ordersLoadError, setOrdersLoadError] = useState("");
   const [ordersLoadAttempt, setOrdersLoadAttempt] = useState(0);
   const [ordersRefreshWarning, setOrdersRefreshWarning] = useState("");
+  const [orderFilter, setOrderFilter] = useState("all");
+  const [ordersRealtimeConnected, setOrdersRealtimeConnected] = useState(false);
 
   const hasActiveOrders = orders.some((order) => ["pending", "confirmed", "shipped", "ready_for_collection"].includes(order.status)
     || order.storeBalanceClaimStatus === "pending"
@@ -405,6 +367,10 @@ function OrdersTab() {
     };
     setStockRequestsLoading(true);
     loadStockRequests();
+    const socket = connectRealtime();
+    socket.on("order-details-updated", loadStockRequests);
+    socket.on("order-status-updated", loadStockRequests);
+    socket.on("new-order", loadStockRequests);
     const timer = setInterval(() => {
       if (!document.hidden) loadStockRequests();
     }, 15000);
@@ -415,6 +381,7 @@ function OrdersTab() {
     return () => {
       active = false;
       clearInterval(timer);
+      socket.disconnect();
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
   }, [stockRequestsLoadAttempt, user?.id]);
@@ -429,11 +396,14 @@ function OrdersTab() {
         .catch(() => { if (active) setOrdersRefreshWarning("Live order updates are temporarily unavailable. The details shown may be out of date."); });
     };
     const socket = connectRealtime();
+    setOrdersRealtimeConnected(socket.connected);
     let hasConnectedOnce = socket.everConnected;
     socket.on("connect", () => {
+      setOrdersRealtimeConnected(true);
       if (hasConnectedOnce) refreshOrders();
       else hasConnectedOnce = true;
     });
+    socket.on("disconnect", () => setOrdersRealtimeConnected(false));
     document.addEventListener("visibilitychange", refreshOrders);
     socket.on("new-order", (event) => {
       if (eventBelongsToUser(event, user)) refreshOrders();
@@ -464,293 +434,134 @@ function OrdersTab() {
     };
   }, [hasActiveOrders, user?.id]);
 
-  const stockRequestOrderIds = new Set(stockRequests.map((request) => String(request._id)));
-  const visibleOrders = orders.filter((order) =>
-    order.checkoutDetailsCompletedAt || !stockRequestOrderIds.has(String(order._id))
-  );
-  const availabilityRequests = <StockRequestsPanel
-    requests={stockRequests}
-    loading={stockRequestsLoading}
-    error={stockRequestsError}
-    onRetry={() => setStockRequestsLoadAttempt((attempt) => attempt + 1)}
-  />;
-
-  function cancelOrder(order) {
-    setActionMessage("");
-    setCancellationOrder(order);
-  }
-
-  async function submitCancellation(reason) {
-    if (!cancellationOrder) return;
-    setSubmittingCancellation(true);
-    try {
-      const res = await api.post(`/orders/${cancellationOrder._id}/cancel-request`, { reason });
-      setOrders((prev) => prev.map((item) => item._id === cancellationOrder._id ? res.data : item));
-      setActionMessage(res.data.paymentStatus === "paid"
-        ? res.data.storeBalanceCreditedAt
-          ? `Order cancelled. KSh ${storeBalanceCreditAmount(res.data).toLocaleString()} is in Store Balance.`
-          : "Order cancelled. The payment settled during cancellation and its value is being added to Store Balance."
-        : cancellationOrder.paymentStatus === "paid"
-          ? "Cancellation request sent. Azard Stores will review it before dispatch; if approved, the paid value goes to Store Balance."
-          : "Order cancelled. The stock reservation, if any, has been released.");
-      setCancellationOrder(null);
-    } catch (err) { throw new Error(err.response?.data?.message || "Could not cancel this order."); }
-    finally { setSubmittingCancellation(false); }
-  }
-
-  function requestReturn(order) {
-    setActionMessage("");
-    setReturningOrder(order);
-  }
-
-  async function submitReturnRequest(payload) {
-    if (!returningOrder) return;
-    setSubmittingReturn(true);
-    try {
-      const res = await api.post(`/orders/${returningOrder._id}/returns`, payload);
-      setOrders((prev) => prev.map((item) => item._id === returningOrder._id ? res.data : item));
-      setActionMessage(`${payload.type === "return" ? "Return" : "Exchange"} request sent for review. Check the order updates here for its status.`);
-      setReturningOrder(null);
-    } catch (err) { throw new Error(err.response?.data?.message || "Could not submit the request."); }
-    finally { setSubmittingReturn(false); }
-  }
-
-  async function retryPayment(order) {
-    setActionMessage("");
-    setPayingOrderId(order._id);
-    setPaymentAction(order.paymentMethod === "mpesa" ? "starting" : "opening");
-    const providerLabel = order.paymentMethod === "mpesa" ? "M-Pesa" : "Paystack";
-    try {
-      if (order.paymentMethod === "paystack") {
-        const res = await api.post("/payments/paystack/initialize", { orderId: order._id });
-        window.location.href = res.data.authorizationUrl;
-        return;
-      }
-      const initiation = await api.post("/payments/mpesa/initiate", { orderId: order._id });
-      setPaymentAction("waiting");
-      setActionMessage(initiation.data.displayText || "Approve the M-Pesa payment prompt on your phone. Waiting for confirmation.");
-      for (let attempt = 0; attempt < 18; attempt += 1) {
-        await new Promise((resolve) => setTimeout(resolve, 10000));
-        const res = await api.get(`/payments/mpesa/status/${order._id}`);
-        const updatedOrder = res.data.order;
-        if (updatedOrder) {
-          setOrders((prev) => prev.map((item) => item._id === order._id ? updatedOrder : item));
-        }
-        if (res.data.paymentStatus === "paid") {
-          setActionMessage("Payment confirmed. Your receipt is available in Billing.");
-          return;
-        }
-        if (res.data.paymentStatus === "failed") {
-          setActionMessage("That payment attempt did not go through. You can try again when ready.");
-          return;
-        }
-      }
-      setActionMessage(`${providerLabel} has not confirmed this payment yet, so the order is still unpaid. If you approved the request on your phone, do not start another payment yet; refresh My Orders or contact Azard Stores with this order number.`);
-    } catch (err) {
-      setActionMessage(err.response?.data?.message || "Could not start payment. Your order remains active; try again shortly.");
-    } finally { setPayingOrderId(null); setPaymentAction(null); }
-  }
-
-  async function checkPaymentStatus(order) {
-    setActionMessage("");
-    setPayingOrderId(order._id);
-    setPaymentAction("checking");
-    const providerLabel = order.paymentMethod === "mpesa" ? "M-Pesa" : "Paystack";
-    try {
-      const pendingAttempt = [...(order.paymentAttempts || [])].reverse().find((attempt) => attempt.provider === "paystack" && attempt.status === "pending");
-      const res = order.paymentMethod === "mpesa"
-        ? await api.get(`/payments/mpesa/status/${order._id}`)
-        : pendingAttempt
-          ? await api.get(`/payments/paystack/verify/${encodeURIComponent(pendingAttempt.reference)}`)
-          : null;
-      if (!res) {
-        setActionMessage("There is no active payment request to check. Contact Azard Stores if you believe you paid.");
-        return;
-      }
-      const updatedOrder = res.data.order;
-      setOrders((prev) => prev.map((item) => item._id === order._id ? updatedOrder : item));
-      const status = res.data.paymentStatus || updatedOrder.paymentStatus;
-      setActionMessage(status === "paid"
-        ? "Payment confirmed. Your receipt is available in Billing."
-        : status === "failed"
-          ? `${providerLabel} confirmed that payment did not complete. You can start a new payment while the reservation is active.`
-          : `${providerLabel} has not confirmed a result yet. The order remains unpaid; wait for the current request to finish. If you already approved it and it remains pending, contact Azard Stores with your order number.`);
-    } catch (err) {
-      setActionMessage(err.response?.data?.message || `Could not check ${providerLabel} yet. Your order remains unpaid; wait before starting another payment.`);
-    } finally { setPayingOrderId(null); setPaymentAction(null); }
-  }
-
-  if (loading) return (
-    <>
-      {availabilityRequests}
-      <div className="flex items-center justify-center py-20">
-        <div className="w-6 h-6 border-2 border-mall-accent/30 border-t-mall-accent rounded-full animate-spin" />
-      </div>
-    </>
-  );
-
-  if (ordersLoadError) return (
-    <>
-      {availabilityRequests}
-      <div role="alert" className="mx-auto max-w-lg rounded-2xl border border-red-300/15 bg-red-300/5 px-5 py-8 text-center"><p className="font-display text-lg text-cream">Orders unavailable</p><p className="mt-2 text-sm text-cream/50">{ordersLoadError}</p><button type="button" onClick={() => setOrdersLoadAttempt((attempt) => attempt + 1)} className="mt-5 rounded-xl border border-cream/15 px-4 py-2.5 text-xs text-cream/75 hover:border-cream/30">Try again</button></div>
-    </>
-  );
-
-  if (visibleOrders.length === 0) {
-    if (stockRequests.length || stockRequestsLoading || stockRequestsError) return availabilityRequests;
-    return (
-      <div className="py-20 text-center">
-        <Package size={40} className="text-cream/15 mx-auto mb-3" />
-        <p className="font-display text-xl text-cream/30 mb-2">No orders yet</p>
-        <p className="text-cream/20 text-sm mb-6">Your orders and availability requests will appear here after you submit them.</p>
-        <Link to="/directory" className="inline-flex items-center gap-2 text-mall-accent hover:underline text-sm">
-          Browse the mall <ChevronRight size={13} />
-        </Link>
-      </div>
-    );
-  }
+  const feedEntries = mergeCustomerOrderEntries(orders, stockRequests);
+  const counts = feedEntries.reduce((result, entry) => {
+    result[entry.category] += 1;
+    return result;
+  }, { attention: 0, in_progress: 0, completed: 0 });
+  const filteredEntries = feedEntries.filter((entry) => (
+    orderFilter === "all" || entry.category === orderFilter
+  ));
 
   return (
     <div>
-    {availabilityRequests}
     {ordersRefreshWarning && <p role="status" className="mb-3 rounded-lg border border-amber-300/15 bg-amber-300/5 px-3 py-2 text-xs text-amber-100">{ordersRefreshWarning}</p>}
-    {actionMessage && <p role="status" className="text-xs text-cream/70 bg-mall-800 rounded-lg p-3 mb-3">{actionMessage}</p>}
-    <div className="space-y-0 divide-y divide-cream/8">
-      {visibleOrders.map((order) => {
+    {ordersLoadError && <div role="alert" className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-300/15 bg-red-300/5 px-3 py-2 text-xs text-red-100"><span>{ordersLoadError}</span><button type="button" onClick={() => setOrdersLoadAttempt((attempt) => attempt + 1)} className="min-h-9 rounded-lg border border-cream/15 px-3 text-cream/75 hover:border-cream/30">Try again</button></div>}
+    {stockRequestsError && <div role="alert" className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-300/15 bg-amber-300/5 px-3 py-2 text-xs text-amber-100"><span>{stockRequestsError}</span><button type="button" onClick={() => setStockRequestsLoadAttempt((attempt) => attempt + 1)} className="min-h-9 rounded-lg border border-cream/15 px-3 text-cream/75 hover:border-cream/30">Retry requests</button></div>}
+    <section aria-labelledby="customer-orders-heading" className="mb-6">
+      <div className="flex flex-col gap-4 border-b border-cream/10 pb-5 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h3 id="customer-orders-heading" className="mt-1 font-display text-xl text-cream sm:text-2xl">My orders</h3>
+        </div>
+      </div>
+      <div className="mt-4 flex gap-2 overflow-x-auto pb-1" role="group" aria-label="Filter orders">
+        {[
+          ["all", "All", feedEntries.length],
+          ["attention", "Needs attention", counts.attention],
+          ["in_progress", "In progress", counts.in_progress],
+          ["completed", "Completed", counts.completed],
+        ].map(([id, label]) => <button
+          key={id}
+          type="button"
+          aria-pressed={orderFilter === id}
+          onClick={() => setOrderFilter(id)}
+          className={`min-h-10 shrink-0 rounded-full border px-3 text-xs transition focus:outline-none focus:ring-2 focus:ring-mall-accent/60 ${orderFilter === id ? "border-mall-accent bg-mall-accent text-mall-900" : "border-cream/10 bg-mall-800/40 text-cream/55 hover:border-cream/25 hover:text-cream"}`}
+        >{label}<span className="ml-1.5 opacity-70">{label === "All" ? `(${feedEntries.length})` : `(${counts[id]})`}</span></button>)}
+        <p role="status" className={`ml-auto hidden shrink-0 items-center gap-1.5 self-center text-[10px] sm:inline-flex ${ordersRealtimeConnected ? "text-emerald-200/55" : "text-amber-200/65"}`}>
+          <span className={`h-1.5 w-1.5 rounded-full ${ordersRealtimeConnected ? "bg-emerald-300/80" : "bg-amber-300/80"}`} />
+          {ordersRealtimeConnected ? "Updates live" : "Reconnecting"}
+        </p>
+      </div>
+    </section>
+    {feedEntries.length === 0 && (loading || stockRequestsLoading) ? <div role="status" className="flex items-center justify-center gap-3 py-16 text-sm text-cream/45">
+      <span className="h-5 w-5 animate-spin rounded-full border-2 border-mall-accent/25 border-t-mall-accent" />
+      Loading your orders and requests…
+    </div> : feedEntries.length === 0 && !ordersLoadError && !stockRequestsError ? <div className="py-16 text-center">
+      <Package size={38} className="mx-auto mb-3 text-cream/20" />
+      <p className="font-display text-lg text-cream/65">Nothing here yet</p>
+      <p className="mt-1 text-xs text-cream/40">Orders and availability requests will appear here.</p>
+      <Link to="/directory" className="mt-5 inline-flex items-center gap-2 text-sm text-mall-accent hover:underline">Browse the mall <ChevronRight size={13} /></Link>
+    </div> : feedEntries.length === 0 ? <div role="status" className="py-12 text-center text-xs text-cream/45">
+      Your latest records could not be loaded. Use the retry option above to try again.
+    </div> : filteredEntries.length === 0 ? <div className="py-12 text-center">
+      <Package size={34} className="mx-auto mb-3 text-cream/20" />
+      <p className="font-display text-lg text-cream/65">No entries in this view</p>
+      <p className="mt-1 text-xs text-cream/35">Choose another filter to see your orders and requests.</p>
+    </div> :     <div className="space-y-3">
+      {filteredEntries.map((entry) => {
+        if (entry.type === "request") return <StockRequestEntry key={entry.id} request={entry.request} />;
+        const { order } = entry;
         const status = STATUS[order.status] || STATUS.pending;
         const StatusIcon = status.icon;
-        const isOpen = expanded === order._id;
         const customerMessage = getCustomerOrderMessage(order);
-        const paymentSummary = getCustomerPaymentSummary(order);
         const customerEvents = customerOrderEvents(order.events);
-        const requestStatusLabels = {
-          checking: "I'm checking availability",
-          partial: "I'm confirming the remaining items",
-          quoted: "Confirmed quote ready",
-          expired: "Quote expired · recheck needed",
-          released: "Stock hold released",
-          cancelled: "Stock check cancelled",
-          converted: "Checkout completed",
-        };
-        const requestStatus = order.stockRequest && typeof order.stockRequest === "object" ? order.stockRequest.status : "";
-        const isStockCheckOrder = Boolean(order.stockRequest && !order.checkoutDetailsCompletedAt);
         const paymentAttemptPending = (order.paymentAttempts || []).some((attempt) => attempt.provider === "paystack" && attempt.status === "pending");
         const paymentAttemptNeedsReview = (order.paymentAttempts || []).some((attempt) => attempt.status === "review");
+        const onlinePaymentAction = ["mpesa", "paystack"].includes(order.paymentMethod);
+        const latestEvent = customerEvents[0];
+        const latestUpdate = latestEvent
+          ? { label: orderEventLabel(latestEvent), time: latestEvent.createdAt }
+          : { label: customerMessage.title, time: order.updatedAt };
+        const nextActionLabel = order.status === "unavailable" ? "Review availability"
+          : paymentAttemptNeedsReview ? "Review payment"
+          : onlinePaymentAction && paymentAttemptPending ? "Continue payment"
+          : onlinePaymentAction && order.paymentStatus === "failed" && order.status === "confirmed" ? "Pay now"
+          : onlinePaymentAction && order.status === "confirmed" && order.paymentStatus !== "paid" ? "Continue payment"
+          : order.status === "ready_for_collection" ? "Open pickup details"
+            : "View order";
+
+        const needsAttention = orderNeedsAttention(order);
 
         return (
-          <div key={order._id} className="py-5">
-            <button
-              type="button"
-              onClick={() => setExpanded(isOpen ? null : order._id)}
-              aria-expanded={isOpen}
-              className="w-full flex items-start justify-between gap-4 text-left"
+          <article key={order._id} className={`relative grid grid-cols-1 overflow-hidden rounded-2xl border transition md:grid-cols-[minmax(0,1fr)_auto] ${needsAttention ? "border-mall-accent/50 bg-mall-accent/[0.035]" : "border-cream/10 bg-mall-800/50 hover:border-cream/20"}`}>
+            <Link
+              to={`/track-order/${order._id}`}
+              state={{ contact: user?.email || user?.phone || "" }}
+              aria-label={`Open order ${order._id.slice(-6).toUpperCase()}: ${(order.items || []).slice(0, 2).map((item) => item.name).join(", ") || "order details"}`}
+              className="grid min-h-[88px] w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 px-3 py-4 text-left transition focus:outline-none focus:ring-2 focus:ring-inset focus:ring-mall-accent/60 sm:gap-4 sm:px-4 lg:grid-cols-[auto_minmax(0,1.4fr)_minmax(150px,0.8fr)_auto]"
             >
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2 flex-wrap mb-1">
-                  <span className="font-mono-tag text-[10px] uppercase text-cream/40 tracking-widest">
-                    Order #{order._id.slice(-6).toUpperCase()}
-                  </span>
-                  <span className={`inline-flex items-center gap-1 font-mono-tag text-[9px] uppercase px-2 py-0.5 rounded-full ${status.bg} ${status.color}`}>
+              <div className="flex shrink-0 -space-x-2" aria-hidden="true">
+                {(order.items || []).slice(0, 2).map((item, index) => <div key={`${item.name}-${index}`} className="h-10 w-10 overflow-hidden rounded-lg border-2 border-mall-900 bg-mall-800 sm:h-11 sm:w-11">
+                  {item.image ? <img src={item.image} alt="" className="h-full w-full object-cover" /> : <div className="flex h-full w-full items-center justify-center"><Package size={13} className="text-cream/40" /></div>}
+                </div>)}
+                {(order.items || []).length > 2 && <div className="flex h-10 w-10 items-center justify-center rounded-lg border-2 border-mall-900 bg-mall-800 text-[10px] font-medium text-cream/70 sm:h-11 sm:w-11">+{order.items.length - 2}</div>}
+                {(order.items || []).length === 0 && <div className="flex h-10 w-10 items-center justify-center rounded-lg border-2 border-mall-900 bg-mall-800 sm:h-11 sm:w-11"><Package size={13} className="text-cream/40" /></div>}
+              </div>
+              <div className="min-w-0">
+                <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                  <p className="font-mono-tag text-[9px] uppercase tracking-[0.12em] text-cream/65">Order #{order._id.slice(-6).toUpperCase()}</p>
+                  <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono-tag text-[9px] uppercase tracking-[0.06em] ${status.bg} ${status.color}`}>
                     <StatusIcon size={9} />
-                    {isStockCheckOrder ? requestStatusLabels[requestStatus] || status.label : status.label}
+                    {status.label}
                   </span>
                 </div>
-                <p className="text-cream/40 text-xs">
-                  {new Date(order.createdAt).toLocaleDateString("en-KE", { day: "numeric", month: "short", year: "numeric" })}
-                  {" · "}{order.items.length} item{order.items.length !== 1 ? "s" : ""}
-                  {order.stockRequest && !order.checkoutDetailsCompletedAt && " · Stock check in progress"}
-                </p>
+                <p className="mt-1 truncate text-xs text-cream/80">{(order.items || []).slice(0, 2).map((item) => item.name).join(" · ") || "Order items"}{order.items?.length > 2 ? ` +${order.items.length - 2} more` : ""}</p>
+                <p className="mt-1 text-[11px] text-cream/65">{new Date(order.createdAt).toLocaleDateString("en-KE", { day: "numeric", month: "short", year: "numeric" })} <span className="px-1 text-cream/35">·</span> {order.items?.length || 0} item{order.items?.length !== 1 ? "s" : ""}</p>
               </div>
-              <div className="text-right shrink-0">
-                <p className="font-display text-lg text-cream">{order.checkoutDetailsCompletedAt ? `KSh ${Number(order.totalAmount || 0).toLocaleString()}` : `Est. KSh ${Number(order.totalAmount || 0).toLocaleString()}`}</p>
-                {order.stockRequest && !order.checkoutDetailsCompletedAt && <p className="text-[10px] text-cream/35">Delivery not included</p>}
-                {order.storeBalanceCreditedAt ? <p className="text-[10px] text-emerald-300">KSh {storeBalanceCreditAmount(order).toLocaleString()} returned to Store Balance</p> : Number(order.storeBalanceApplied) > 0 && <p className="text-[10px] text-mall-accent">KSh {Number(order.storeBalanceApplied).toLocaleString()} {order.storeBalanceStatus === "reserved" ? "Store Balance reserved" : order.storeBalanceStatus === "released" ? "Store Balance returned" : "Store Balance applied"}</p>}
-                <ChevronRight size={14} className={`text-cream/30 ml-auto mt-1 transition ${isOpen ? "rotate-90" : ""}`} />
+              <div className="hidden min-w-0 border-l border-cream/10 pl-4 lg:block">
+                <p className="text-[9px] uppercase tracking-[0.12em] text-cream/55">Latest update</p>
+                <p className="mt-1 truncate text-xs text-cream/80">{latestUpdate.label}</p>
+                {latestUpdate.time && <p className="mt-0.5 text-[11px] text-cream/65">{new Date(latestUpdate.time).toLocaleString("en-KE")}</p>}
               </div>
-            </button>
+              <div className="flex items-center gap-1 text-right">
+                <div>
+                  <p className="font-display text-sm text-cream sm:text-base">{order.checkoutDetailsCompletedAt ? `KSh ${Number(order.totalAmount || 0).toLocaleString()}` : `Est. KSh ${Number(order.totalAmount || 0).toLocaleString()}`}</p>
+                  <p className="mt-0.5 text-[9px] uppercase tracking-[0.1em] text-cream/50">Total</p>
+                </div>
+                <ChevronRight size={15} className="shrink-0 text-cream/45 transition" />
+              </div>
+            </Link>
 
-            {/* Expanded items */}
-            {isOpen && (
-              <div className="mt-4 pt-4 border-t border-cream/8 space-y-3">
-                <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-cream/45">
-                  {isStockCheckOrder
-                    ? <span>Payment: not due while I check availability</span>
-                    : <><span>Payment: {paymentSummary.status}</span><span>Method: {paymentSummary.method}</span></>}
-                  {order.storeBalanceCreditedAt && <span>Returned to Store Balance: KSh {storeBalanceCreditAmount(order).toLocaleString()}</span>}
-                  {!order.storeBalanceCreditedAt && Number(order.storeBalanceApplied) > 0 && <span>Store Balance {order.storeBalanceStatus === "reserved" ? "reserved" : order.storeBalanceStatus === "released" ? "returned" : "applied"}: KSh {Number(order.storeBalanceApplied).toLocaleString()}</span>}
-                  {!order.storeBalanceCreditedAt && order.storeBalanceStatus !== "released" && order.paymentStatus !== "paid" && Number(order.storeBalanceApplied) > 0 && <span>{order.status === "pending" ? "Remaining after availability" : "Remaining to pay"}: KSh {Math.max(0, Number(order.totalAmount) - Number(order.storeBalanceApplied)).toLocaleString()}</span>}
-                  {order.parcelReference && <span>Parcel ref: {order.parcelReference}</span>}
-                  {order.deliveryRoute?.serviceType === "parcel" && order.deliveryRoute?.carrier && <span>Carrier: {order.deliveryRoute.carrier}{order.deliveryRoute.officeName ? ` · ${order.deliveryRoute.officeName}` : ""}{Number(order.deliveryRoute.estimatedDays) > 0 ? ` · about ${Number(order.deliveryRoute.estimatedDays)} day${Number(order.deliveryRoute.estimatedDays) === 1 ? "" : "s"}` : ""}</span>}
-                </div>
-                {order.replacementFor && <p className="text-xs text-mall-accent/80">Replacement for order #{String(order.replacementFor).slice(-6).toUpperCase()} · {Number(order.replacementPriceDifference) > 0 ? "+" : ""}KSh {Number(order.replacementPriceDifference || 0).toLocaleString()} compared with its original total</p>}
-                <OrderStatusTracker status={order.status} deliveryArea={order.deliveryArea} paymentMethod={order.paymentMethod} paymentStatus={order.paymentStatus} storeBalanceApplied={order.storeBalanceApplied} totalAmount={order.totalAmount} />
-                {!accountSetupRequired && <AvailabilityIssueActions order={order} onUpdate={(updated) => setOrders((prev) => prev.map((item) => item._id === updated._id ? updated : item))} />}
-                {!accountSetupRequired && <DeliveryIssuePanel order={order} onUpdate={(updated) => setOrders((prev) => prev.map((item) => item._id === updated._id ? updated : item))} />}
-                <div className="rounded-xl border border-cream/8 bg-mall-800/60 px-4 py-3">
-                  <p className="text-sm font-medium text-cream">{isStockCheckOrder ? requestStatusLabels[requestStatus] || "I'm checking availability" : customerMessage.title}</p>
-                  <p className="mt-1 text-xs leading-relaxed text-cream/50">{isStockCheckOrder ? requestStatus === "quoted" ? "I confirmed the items and reserved them in your quote. Review the quote, delivery fee, and payment details to complete this order." : "Your order is recorded. I'm confirming each item and the current prices; no payment is due while this is in progress." : customerMessage.body}</p>
-                </div>
-                {isStockCheckOrder && order.stockRequest?.items?.length > 0 && <div className="space-y-2 rounded-xl border border-cream/8 bg-mall-800/40 p-3">
-                  {order.stockRequest.items.map((item) => <div key={item._id} className="flex flex-wrap justify-between gap-2 text-xs">
-                    <span className="text-cream/70">{item.name}{item.variantName ? ` · ${item.variantName}` : ""} · Qty {item.quantity}</span>
-                    {item.confirmedQuantity === item.quantity && item.confirmedCustomerPrice != null
-                      ? <span className="text-emerald-200">Confirmed · KSh {Number(item.confirmedCustomerPrice).toLocaleString()} each</span>
-                      : <span className="text-cream/40">Checking availability and price</span>}
-                  </div>)}
-                </div>}
-                {isStockCheckOrder && requestStatus === "quoted" && <Link to={`/stock-request/${order.stockRequest._id}`} className="inline-flex min-h-11 items-center rounded-lg bg-mall-accent px-4 text-xs font-semibold text-mall-900">Review quote, delivery and payment</Link>}
-                {order.storeBalanceClaimStatus === "pending" && order.status !== "unavailable" && <p className="rounded-lg border border-mall-accent/20 bg-mall-accent/5 px-3 py-2 text-xs text-cream/65">A Store Balance from this order is waiting to be claimed. Sign in or create an account with {order.guestInfo?.email || order.billingSnapshot?.email} and verify that email. <Link to="/dashboard#billing" className="text-mall-accent underline">View Billing</Link></p>}
-                {!accountSetupRequired && order.paymentStatus === "failed" && order.status === "confirmed" && <PaymentFailurePanel order={order} retrying={payingOrderId === order._id} onRetry={() => retryPayment(order)} />}
-                {!accountSetupRequired && !paymentAttemptNeedsReview && !order.paymentTestMode && ["mpesa", "paystack"].includes(order.paymentMethod) && ((order.status === "confirmed" && order.paymentStatus !== "paid" && order.paymentStatus !== "failed") || (order.status === "expired" && paymentAttemptPending && order.paymentStatus !== "paid")) && <button disabled={payingOrderId === order._id} onClick={() => paymentAttemptPending ? checkPaymentStatus(order) : retryPayment(order)} className="rounded-lg bg-mall-accent px-3 py-2 text-xs font-semibold text-mall-900 disabled:opacity-50">{payingOrderId === order._id ? paymentAction === "starting" ? "Starting M-Pesa" : paymentAction === "waiting" ? "Waiting for M-Pesa" : paymentAction === "opening" ? "Opening secure checkout" : "Checking payment" : paymentAttemptPending ? "Check payment status" : "Continue payment"}</button>}
-                {order.returnRequests?.map((request) => { const summary = getCustomerReturnMessage(request, order); return <div key={request._id} className="rounded-lg border border-cream/8 bg-mall-900/40 px-3 py-2 text-xs"><p className="font-medium text-cream/75">{request.type === "return" ? "Return" : "Exchange"} · {summary.label}</p><p className="mt-1 text-cream/45">{summary.body}</p></div>; })}
-                {order.cancellationRequests?.map((request) => <p key={request._id} className="text-xs text-amber-200">Cancellation request: {customerRequestStatus(request.status)}{request.status === "pending" ? " · Azard Stores is reviewing it" : ""}{request.decisionNote ? ` · ${request.decisionNote}` : ""}</p>)}
-                {customerEvents.length > 0 && <div className="space-y-3"><p className="font-mono-tag text-[9px] uppercase tracking-widest text-cream/30">Order updates</p><div className="border-l border-cream/15 pl-3 space-y-3">{customerEvents.map((event, index) => <div key={`${event.type}-${event.createdAt}-${index}`}><p className="text-xs text-cream/70">{orderEventLabel(event)}</p>{orderEventNote(event) && <p className="text-[11px] text-cream/40">{orderEventNote(event)}</p>}<p className="text-[10px] text-cream/25">{new Date(event.createdAt).toLocaleString("en-KE")}</p></div>)}</div></div>}
-                {order.status === "ready_for_collection" && <p className="text-amber-200 text-xs">Your parcel is ready. Collect it from {order.collectionBranch || "the destination parcel branch"} using reference {order.parcelReference}.</p>}
-                {order.items.map((item, i) => (
-                  <div key={i} className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-lg bg-mall-800 overflow-hidden shrink-0">
-                      {item.image ? (
-                        <img src={item.image} alt={item.name} className="w-full h-full object-cover" />
-                      ) : (
-                        <div className="w-full h-full flex items-center justify-center">
-                          <Package size={12} className="text-cream/20" />
-                        </div>
-                      )}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-cream text-sm line-clamp-1">{item.name}</p>
-                      {item.variantName && <p className="text-cream/30 text-[11px]">{item.variantName}</p>}
-                      <p className="text-cream/40 text-xs">Qty: {item.quantity}</p>
-                    </div>
-                    <p className="text-cream/70 text-sm shrink-0">KSh {(item.price * item.quantity).toLocaleString()}</p>
-                  </div>
-                ))}
-                {Boolean(order.deliveryFee) && (
-                  <div className="flex items-center justify-between pt-3 border-t border-cream/8 text-xs">
-                    <span className="text-cream/40">Delivery fee</span>
-                    <span className="text-cream/70">KSh {order.deliveryFee.toLocaleString()}</span>
-                  </div>
-                )}
-                {(order.deliveryAddress || order.deliveryCorrection?.address) && (
-                  <div className="pt-3 border-t border-cream/8">
-                    <p className="font-mono-tag text-[9px] uppercase text-cream/30 tracking-widest mb-1">Delivery to</p>
-                    <p className="text-cream/45 text-xs mb-1">{[order.deliveryCorrection?.town || order.deliveryTown, order.deliveryCorrection?.county || order.deliveryCounty].filter(Boolean).join(", ")}</p>
-                    <p className="text-cream/50 text-xs">{order.deliveryCorrection?.address || order.deliveryAddress}</p>
-                    {order.deliveryRoute?.serviceType === "direct" && <p className="text-cream/40 text-xs mt-1">Direct delivery zone: {order.deliveryTown}</p>}
-                    {order.deliveryInstructions && <p className="text-cream/35 text-xs mt-1">Your notes: {order.deliveryInstructions}</p>}
-                    {order.deliveryRoute?.serviceType === "parcel" && order.deliveryRoute?.carrier && <p className="text-cream/40 text-xs mt-1">{order.deliveryRoute.carrier} · {order.deliveryRoute.officeName}{order.deliveryRoute.officeAddress ? ` · ${order.deliveryRoute.officeAddress}` : ""}</p>}
-                  </div>
-                )}
-                {!accountSetupRequired && (["pending", "confirmed"].includes(order.status) && !order.cancellationRequests?.some((request) => request.status === "pending")) && <button onClick={() => cancelOrder(order)} className="inline-flex min-h-11 items-center rounded-lg px-3 text-xs text-red-300 hover:text-red-200 sm:min-h-0">{order.paymentStatus === "paid" ? "Request cancellation" : "Cancel order"}</button>}
-                {!accountSetupRequired && isReturnWindowOpen(order) && getAvailableReturnQuantities(order).some((quantity) => quantity > 0) && <button onClick={() => requestReturn(order)} className="inline-flex min-h-11 items-center rounded-lg px-3 text-xs text-mall-accent hover:underline sm:min-h-0">Request return or exchange</button>}
-              </div>
-            )}
-          </div>
+            <div className="flex items-center justify-end border-t border-cream/10 px-3 py-2 md:border-l md:border-t-0 md:px-4">
+              <Link to={`/track-order/${order._id}`} state={{ contact: user?.email || user?.phone || "" }} className={`inline-flex min-h-10 w-full items-center justify-center gap-1 rounded-lg px-3 text-xs font-semibold transition focus:outline-none focus:ring-2 focus:ring-mall-accent/60 md:w-auto ${needsAttention ? "bg-mall-accent text-mall-900 hover:bg-mall-accentDark" : "border border-cream/15 text-cream/85 hover:border-mall-accent/50 hover:text-cream"}`}>
+                {nextActionLabel} <ChevronRight size={13} />
+              </Link>
+            </div>
+
+          </article>
         );
       })}
-    </div>
-    {returningOrder && <ReturnRequestForm order={returningOrder} submitting={submittingReturn} onClose={() => setReturningOrder(null)} onSubmit={submitReturnRequest} />}
-    {cancellationOrder && <CustomerCancellationForm order={cancellationOrder} submitting={submittingCancellation} onClose={() => setCancellationOrder(null)} onSubmit={submitCancellation} />}
+    </div>}
     </div>
   );
 }
@@ -1175,15 +986,14 @@ export default function Dashboard() {
   if (!user) return <Navigate to="/login" state={{ from: location }} replace />;
 
   if (user.accountSetupStage && user.accountSetupStage !== "complete") return (
-    <div className="min-h-screen bg-mall-900">
+    <div className="customer-account-page min-h-screen bg-mall-900">
       <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6 sm:py-12">
         <header className="mb-6 border-b border-cream/10 pb-5">
           <p className="font-mono-tag text-[10px] uppercase tracking-widest text-mall-orange">Order received</p>
           <h1 className="mt-1 font-display text-3xl text-cream">Your order is in progress</h1>
           <p className="mt-2 text-sm text-cream/50">I’ve saved your order and I’m checking item availability. Finish securing your account to continue when the confirmed quote is ready.</p>
         </header>
-        <section className="rounded-2xl border border-cream/10 bg-mall-800/40 px-4 sm:px-6">
-          <h2 className="pt-4 font-display text-xl text-cream">My Orders</h2>
+        <section className="rounded-2xl border border-cream/10 bg-mall-800/40 px-4 pt-4 sm:px-6">
           <OrdersTab />
         </section>
         <AccountSetupPanel />
@@ -1194,7 +1004,7 @@ export default function Dashboard() {
   const ActiveIcon = TABS.find((t) => t.id === activeTab)?.icon || ShoppingBag;
 
   return (
-    <div className="min-h-screen bg-mall-900">
+    <div className="customer-account-page min-h-screen bg-mall-900">
       <div className="max-w-5xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
 
         {/* Header */}

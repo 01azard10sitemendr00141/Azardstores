@@ -455,24 +455,24 @@ export default function AdminOrders() {
 
   return (
     <div>
-      <div className="flex flex-col gap-3 mb-6 pb-4 border-b border-cream/10 sm:flex-row sm:items-center sm:justify-between">
+      <div className="mb-4 flex items-center justify-between gap-3 border-b border-cream/10 pb-3">
         <div>
           <p className="font-mono-tag text-[10px] uppercase text-mall-orange tracking-widest mb-0.5">Admin</p>
           <h1 ref={ordersHeadingRef} tabIndex={-1} className="font-display text-2xl text-cream focus:outline focus:outline-2 focus:outline-offset-4 focus:outline-mall-accent rounded-sm">Orders</h1>
         </div>
-        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+        <div className="flex items-center gap-2">
           <button onClick={() => downloadCsv(api, "/orders/export", "orders-export.csv")}
-            className="flex min-h-11 items-center gap-1.5 border border-cream/15 text-cream/70 font-semibold text-xs px-4 py-2.5 rounded-xl hover:text-cream hover:border-cream/30 transition sm:min-h-0">
-            <Download size={13} /> Export CSV
+            className="flex min-h-10 items-center gap-1.5 rounded-lg border border-cream/15 px-3 py-2 text-xs font-semibold text-cream/70 transition hover:border-cream/30 hover:text-cream">
+            <Download size={13} /><span className="hidden md:inline">Export CSV</span>
           </button>
           <button
             onClick={() => { setReviewMode((value) => !value); setFilterStatus(""); setPage(1); }}
             aria-pressed={reviewMode}
-            className={`flex min-h-11 items-center gap-1.5 border font-semibold text-xs px-4 py-2.5 rounded-xl transition sm:min-h-0 ${reviewMode ? "border-amber-300/50 bg-amber-300/10 text-amber-200" : "border-cream/15 text-cream/70 hover:text-cream hover:border-cream/30"}`}
+            className={`flex min-h-10 items-center rounded-lg border px-3 py-2 text-xs font-semibold transition ${reviewMode ? "border-amber-300/50 bg-amber-300/10 text-amber-200" : "border-cream/15 text-cream/70 hover:border-cream/30 hover:text-cream"}`}
           >
-            Review queue
+            <span className="hidden sm:inline">Review queue</span><span className="sm:hidden">Review</span>
           </button>
-          <p className="w-full font-mono-tag text-[10px] uppercase text-cream/30 tracking-widest sm:w-auto">{reviewMode ? `${total} need review` : `${total} total`}</p>
+          <p className="hidden font-mono-tag text-[10px] uppercase tracking-widest text-cream/30 md:block">{reviewMode ? `${total} need review` : `${total} total`}</p>
         </div>
       </div>
 
@@ -502,46 +502,27 @@ export default function AdminOrders() {
       </section>}
 
       {/* Search */}
-      <div className="mb-4">
+      <div className="mb-3 flex items-center gap-2">
         <input
           value={search}
           onChange={(e) => { setSearch(e.target.value); setPage(1); }}
           placeholder="Search by customer name..."
-          className="min-h-11 w-full sm:min-h-0 sm:w-72 bg-mall-800 border border-cream/10 rounded-xl px-3 py-2.5 text-cream text-sm placeholder-cream/20 outline-none focus:border-mall-accent transition"
+          aria-label="Search orders by customer name"
+          className="min-h-10 min-w-0 flex-1 rounded-lg border border-cream/10 bg-mall-800 px-3 py-2 text-sm text-cream outline-none transition placeholder:text-cream/35 focus:border-mall-accent"
         />
-      </div>
-
-      {/* Status filter pills */}
-      <div className="flex gap-2 overflow-x-auto pb-1 mb-6" style={{ scrollbarWidth: "none" }}>
-        <button
-          onClick={() => setStatusFilter("")}
-          className={`min-h-11 shrink-0 font-mono-tag text-[9px] uppercase px-3 py-1.5 rounded-full border transition sm:min-h-0 ${
-            !filterStatus ? "bg-mall-accent text-mall-900 border-mall-accent" : "border-cream/15 text-cream/50 hover:text-cream"
-          }`}
-        >
-          All
-        </button>
-        <button
-          onClick={() => setStatusFilter("loading")}
-          className={`min-h-11 shrink-0 font-mono-tag text-[9px] uppercase px-3 py-1.5 rounded-full border transition sm:min-h-0 ${
-            filterStatus === "loading" ? "bg-mall-accent/10 text-mall-accent border-current" : "border-cream/15 text-cream/50 hover:text-cream"
-          }`}
-        >
-          Loading zone
-        </button>
-        {STATUSES.map((s) => {
-          const cfg = STATUS_CONFIG[s];
-          return (
-            <button key={s}
-              onClick={() => setStatusFilter(s)}
-              className={`min-h-11 shrink-0 font-mono-tag text-[9px] uppercase px-3 py-1.5 rounded-full border transition sm:min-h-0 ${
-                filterStatus === s ? `${cfg.bg} ${cfg.color} border-current` : "border-cream/15 text-cream/50 hover:text-cream"
-              }`}
-            >
-              {cfg.label}
-            </button>
-          );
-        })}
+        <div className="w-[44%] max-w-52 shrink-0 sm:w-44 sm:max-w-none">
+          <label htmlFor="order-status-filter" className="sr-only">Filter orders by status</label>
+          <select
+            id="order-status-filter"
+            value={filterStatus}
+            onChange={(event) => setStatusFilter(event.target.value)}
+            className="min-h-10 w-full rounded-lg border border-cream/15 bg-mall-800 px-2.5 text-xs text-cream outline-none focus:border-mall-accent"
+          >
+            <option value="">All statuses</option>
+            <option value="loading">Loading zone</option>
+            {STATUSES.map((status) => <option key={status} value={status}>{STATUS_CONFIG[status].label}</option>)}
+          </select>
+        </div>
       </div>
       {filterStatus === "loading" && <p className="mb-4 rounded-xl border border-mall-accent/15 bg-mall-accent/5 px-3 py-2 text-xs leading-relaxed text-cream/60">Orders enter this queue automatically when payment is confirmed and the reservation is still active. Cash-on-delivery orders stay in the regular order list because payment is collected at handover.</p>}
 
@@ -558,7 +539,10 @@ export default function AdminOrders() {
           <p className="text-cream/30 text-sm">{reviewMode ? "No flagged orders found." : filterStatus === "loading" ? "No paid orders are waiting in the Loading zone." : "No orders found."}</p>
         </div>
       ) : (
-        <div className="divide-y divide-cream/8">
+        <div className="min-w-0">
+          <div aria-hidden="true" className="hidden grid-cols-[minmax(11rem,1.55fr)_3rem_minmax(7rem,.9fr)_minmax(8.5rem,1fr)_5.5rem_4.5rem] items-center gap-3 border-b border-cream/15 px-3 py-2 font-mono-tag text-[9px] uppercase tracking-wider text-cream/35 xl:grid">
+            <span>Order / customer</span><span>Items</span><span>Payment</span><span>Status</span><span className="text-right">Total</span><span />
+          </div>
           {filtered.map((order) => {
             const cfg = STATUS_CONFIG[order.status] || STATUS_CONFIG.pending;
             const StatusIcon = cfg.icon;
@@ -587,76 +571,117 @@ export default function AdminOrders() {
             const inconsistentCodParcel = isCod && ["shipped", "ready_for_collection", "collected"].includes(order.status);
             const inconsistentUnpaidFulfillment = !isCod && order.paymentStatus !== "paid" && ["shipped", "ready_for_collection", "collected", "delivered"].includes(order.status);
             const linkedReplacement = order.replacementOrder && typeof order.replacementOrder === "object" ? order.replacementOrder : null;
+            const hasReviewException = inconsistentCodParcel || inconsistentUnpaidFulfillment || invalidCustomerDetails || awaitingStockQuote
+              || (["cancelled", "expired"].includes(order.status) && order.paymentStatus === "paid")
+              || order.status === "unavailable"
+              || (order.adminReviewFlags?.length > 0);
 
             return (
-              <div key={order._id} className="py-5">
-                {/* Order header row */}
-                <div className="flex items-start gap-4">
+              <article key={order._id} className="my-2.5 min-w-0 overflow-hidden rounded-xl border border-cream/10 bg-mall-900/35 sm:my-0 sm:rounded-none sm:border-0 sm:border-b sm:border-cream/8 sm:bg-transparent">
+                {/* Responsive order summary */}
+                <div className="sm:hidden">
                   <button
+                    type="button"
                     onClick={() => setExpanded(isOpen ? null : order._id)}
-                    className="flex-1 flex items-start justify-between gap-3 text-left min-w-0"
+                    aria-expanded={isOpen}
+                    aria-controls={isOpen ? `order-details-${order._id}` : undefined}
+                    aria-label={`${isOpen ? "Hide" : "View"} details for order ${order._id.slice(-6).toUpperCase()}, ${customerName}`}
+                    className="grid w-full grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-2 px-3 py-3 text-left"
                   >
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap mb-1">
-                        <span className="font-mono-tag text-[10px] uppercase text-cream/40 tracking-widest">
-                          #{order._id.slice(-6).toUpperCase()}
-                        </span>
-                        <span className={`inline-flex items-center gap-1 font-mono-tag text-[9px] uppercase px-2 py-0.5 rounded-full ${cfg.bg} ${cfg.color}`}>
-                          <StatusIcon size={9} /> {filterStatus === "loading" ? "Loading zone" : cfg.label}
-                        </span>
-                        <span className="font-mono-tag text-[9px] uppercase text-cream/25">{order.channel}</span>
-                        <span className={`font-mono-tag text-[9px] uppercase px-2 py-0.5 rounded-full ${
-                          order.paymentStatus === "paid" ? "bg-emerald-500/10 text-emerald-400"
-                          : order.paymentStatus === "failed" ? "bg-red-500/10 text-red-400"
-                          : "bg-cream/5 text-cream/40"
-                        }`}>
-                          {order.paymentMethod === "pending" ? "Payment pending quote" : order.paymentMethod === "mpesa" ? "M-Pesa" : order.paymentMethod === "paystack" ? "Card" : order.paymentMethod === "store_balance" ? "Store balance" : "COD"} · {order.paymentStatus}
-                        </span>
-                      </div>
-                      <p className="text-cream text-sm font-medium">
-                        {customerName}
-                      </p>
-                      <p className="text-cream/40 text-xs">
-                        Email: {customerEmail || "Not provided"}
-                        {" · "}{new Date(order.createdAt).toLocaleDateString("en-KE", { day: "numeric", month: "short", year: "numeric" })}
-                      </p>
-                      {customerPhone && <p className="text-cream/35 text-xs">Phone: {customerPhone}</p>}
-                    </div>
-                    <div className="text-right shrink-0">
-                      <p className="font-display text-lg text-cream">KSh {order.totalAmount?.toLocaleString()}</p>
-                      {Number(order.storeBalanceApplied) > 0 && <p className="text-mall-accent text-[10px]">KSh {Number(order.storeBalanceApplied).toLocaleString()} store balance used</p>}
-                      {order.storeBalanceCreditedAt && <p className="text-emerald-300 text-[10px]">KSh {storeBalanceCreditAmount(order).toLocaleString()} returned to store balance</p>}
-                      {order.storeBalanceClaimStatus === "pending" && <p className="text-amber-200 text-[10px]">Guest balance awaiting verified account claim</p>}
-                      {order.storeBalanceClaimStatus === "claimed" && <p className="text-emerald-200 text-[10px]">Guest balance claim complete</p>}
-                      <p className="text-cream/30 text-xs">{order.items?.length} item{order.items?.length !== 1 ? "s" : ""}</p>
-                      <ChevronRight size={13} className={`text-cream/20 ml-auto mt-1 transition ${isOpen ? "rotate-90" : ""}`} />
-                    </div>
+                    <span className="min-w-0">
+                      <span className="block font-mono-tag text-[9px] uppercase tracking-widest text-cream/45">#{order._id.slice(-6).toUpperCase()} · {new Date(order.createdAt).toLocaleDateString("en-KE", { day: "numeric", month: "short" })}</span>
+                      <span className="mt-0.5 block truncate text-sm font-semibold text-cream">{customerName}</span>
+                    </span>
+                    <span className="text-right">
+                      <span className="block font-display text-sm text-cream">KSh {Number(order.totalAmount || 0).toLocaleString()}</span>
+                      <span className="mt-0.5 block text-[10px] text-cream/45">{order.items?.length || 0} items</span>
+                    </span>
+                    <span className="flex min-w-0 items-center gap-1.5">
+                      <span className={`inline-flex min-w-0 items-center gap-1 rounded-md px-2 py-1 text-[10px] font-medium ${cfg.bg} ${cfg.color}`}>
+                        <StatusIcon size={11} /> <span className="truncate">{filterStatus === "loading" ? "Loading zone" : cfg.label}</span>
+                        <span className="ml-0.5 border-l border-current/20 pl-1.5 text-[9px] text-cream/55">{order.paymentStatus}</span>
+                      </span>
+                      {hasReviewException && <span className="shrink-0 text-[9px] font-medium text-amber-200">Review</span>}
+                    </span>
+                    <span className="flex items-center justify-end gap-1 text-xs font-semibold text-mall-accent">
+                      {isOpen ? "Close" : "Details"} <ChevronRight size={14} aria-hidden="true" className={`transition-transform ${isOpen ? "rotate-90" : ""}`} />
+                    </span>
                   </button>
-
-                  {/* Status update dropdown */}
-                  <select
-                    value={order.status}
-                    disabled={updating === order._id}
-                    onChange={(e) => updateStatus(order._id, e.target.value)}
-                    className="min-h-11 shrink-0 bg-mall-800 border border-cream/10 rounded-lg px-2 py-1.5 text-cream text-xs outline-none focus:border-mall-accent transition disabled:opacity-50 sm:min-h-0"
-                  >
-                    {availableStatuses.map((s) => <option key={s} value={s}>{s === "delivered" && isCod ? "Delivered · record cash received" : STATUS_CONFIG[s].label}</option>)}
-                  </select>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => setExpanded(isOpen ? null : order._id)}
+                  aria-expanded={isOpen}
+                  aria-controls={isOpen ? `order-details-${order._id}` : undefined}
+                  aria-label={`${isOpen ? "Hide" : "View"} details for order ${order._id.slice(-6).toUpperCase()}, ${customerName}`}
+                  className="hidden w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 px-3 py-2.5 text-left sm:grid xl:hidden"
+                >
+                  <span className="min-w-0">
+                    <span className="block truncate font-mono-tag text-[9px] uppercase tracking-widest text-cream/45">#{order._id.slice(-6).toUpperCase()} · {new Date(order.createdAt).toLocaleDateString("en-KE", { day: "numeric", month: "short" })}</span>
+                    <span className="mt-0.5 block truncate text-sm font-semibold text-cream">{customerName}</span>
+                  </span>
+                  <span className="flex items-center justify-end gap-3">
+                    <span className="font-display text-sm text-cream">KSh {Number(order.totalAmount || 0).toLocaleString()}</span>
+                    <span className="flex items-center gap-1 text-xs font-semibold text-mall-accent">{isOpen ? "Close" : "Details"} <ChevronRight size={14} aria-hidden="true" className={`transition-transform ${isOpen ? "rotate-90" : ""}`} /></span>
+                  </span>
+                  <span className="col-span-2 flex min-w-0 flex-wrap items-center gap-2 text-[10px]">
+                    <span className="text-cream/45">{order.items?.length || 0} items</span>
+                    <span className={`inline-flex max-w-full items-center rounded-md px-2 py-1 font-medium ${order.paymentStatus === "paid" ? "bg-emerald-500/10 text-emerald-400" : order.paymentStatus === "failed" ? "bg-red-500/10 text-red-400" : "bg-cream/5 text-cream/60"}`}>
+                      {order.paymentMethod === "pending" ? "Quote" : order.paymentMethod === "mpesa" ? "M-Pesa" : order.paymentMethod === "paystack" ? "Card" : order.paymentMethod === "store_balance" ? "Balance" : "COD"} · {order.paymentStatus}
+                    </span>
+                    <span className={`inline-flex min-w-0 items-center gap-1 rounded-md px-2 py-1 font-medium ${cfg.bg} ${cfg.color}`}>
+                      <StatusIcon size={11} /> <span className="truncate">{filterStatus === "loading" ? "Loading" : cfg.label}</span>
+                    </span>
+                    {hasReviewException && <span className="font-medium text-amber-200">Review needed</span>}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setExpanded(isOpen ? null : order._id)}
+                  aria-expanded={isOpen}
+                  aria-controls={isOpen ? `order-details-${order._id}` : undefined}
+                  aria-label={`${isOpen ? "Hide" : "View"} details for order ${order._id.slice(-6).toUpperCase()}, ${customerName}`}
+                  className="hidden w-full grid-cols-[minmax(11rem,1.55fr)_3rem_minmax(7rem,.9fr)_minmax(8.5rem,1fr)_5.5rem_4.5rem] items-center gap-3 px-3 py-2.5 text-left xl:grid"
+                >
+                  <span className="min-w-0">
+                    <span className="block truncate font-mono-tag text-[9px] uppercase tracking-widest text-cream/45">#{order._id.slice(-6).toUpperCase()}</span>
+                    <span className="mt-0.5 flex min-w-0 items-baseline gap-2">
+                      <span className="truncate text-sm font-semibold text-cream">{customerName}</span>
+                      <span className="shrink-0 text-[10px] text-cream/40">{new Date(order.createdAt).toLocaleDateString("en-KE", { day: "numeric", month: "short" })}</span>
+                      {hasReviewException && <span className="shrink-0 text-[9px] font-medium text-amber-200">Review</span>}
+                    </span>
+                  </span>
+                  <span className="text-xs text-cream/70">{order.items?.length || 0}</span>
+                  <span className={`inline-flex w-fit max-w-full items-center whitespace-nowrap rounded-md px-2 py-1 text-[10px] font-medium ${order.paymentStatus === "paid" ? "bg-emerald-500/10 text-emerald-400" : order.paymentStatus === "failed" ? "bg-red-500/10 text-red-400" : "bg-cream/5 text-cream/60"}`}>
+                    {order.paymentMethod === "pending" ? "Quote" : order.paymentMethod === "mpesa" ? "M-Pesa" : order.paymentMethod === "paystack" ? "Card" : order.paymentMethod === "store_balance" ? "Balance" : "COD"} · {order.paymentStatus}
+                  </span>
+                  <span className={`inline-flex min-w-0 items-center gap-1 whitespace-nowrap rounded-md px-2 py-1 text-[10px] font-medium ${cfg.bg} ${cfg.color}`}>
+                    <StatusIcon size={11} /> <span className="truncate">{filterStatus === "loading" ? "Loading" : cfg.label}</span>
+                  </span>
+                  <span className="text-right font-display text-sm text-cream">KSh {Number(order.totalAmount || 0).toLocaleString()}</span>
+                  <span className="flex items-center justify-end gap-1 text-xs font-semibold text-mall-accent">
+                    {isOpen ? "Close" : "Details"} <ChevronRight size={14} aria-hidden="true" className={`transition-transform ${isOpen ? "rotate-90" : ""}`} />
+                  </span>
+                </button>
 
-                {inconsistentCodParcel && <p role="alert" className="mt-3 rounded-lg border border-amber-300/20 bg-amber-300/5 px-3 py-2 text-xs text-amber-200">Review required: COD is for direct Nairobi CBD delivery, but this order has a parcel status. Only cancellation is available until this record is corrected.</p>}
-                {inconsistentUnpaidFulfillment && <p role="alert" className="mt-3 rounded-lg border border-amber-300/20 bg-amber-300/5 px-3 py-2 text-xs text-amber-200">Review required: this online order is unpaid but has advanced into fulfillment. Do not dispatch or complete it until the payment is confirmed.</p>}
-                {invalidCustomerDetails && <p role="alert" className="mt-3 rounded-lg border border-amber-300/20 bg-amber-300/5 px-3 py-2 text-xs text-amber-200">Customer details need review: check the name, email, and Kenyan mobile number before contacting or dispatching.</p>}
-                {awaitingStockQuote && <p role="status" className="mt-3 rounded-lg border border-mall-accent/20 bg-mall-accent/5 px-3 py-2 text-xs text-cream/70">This order is waiting for its supplier availability check and confirmed quote. Do not collect payment or advance fulfillment here. <Link to="/admin/stock-requests" className="text-mall-accent underline">Open Stock Requests</Link>.</p>}
-                {order.status === "expired" && order.paymentStatus === "paid" && <p role="alert" className="mt-3 rounded-lg border border-amber-300/20 bg-amber-300/5 px-3 py-2 text-xs text-amber-200">{order.storeBalanceCreditedAt ? "Payment arrived after expiry and its value is in Store Balance. Do not dispatch." : "Payment arrived after expiry, but its Store Balance credit is still outstanding. Do not dispatch."}</p>}
-                {order.status === "cancelled" && order.paymentStatus === "paid" && <p role="alert" className="mt-3 rounded-lg border border-amber-300/20 bg-amber-300/5 px-3 py-2 text-xs text-amber-200">{order.storeBalanceCreditedAt ? "This paid order was cancelled. Its value is in Store Balance; cash refunds are not offered." : "This paid order was cancelled, but its Store Balance credit is still outstanding."}</p>}
-                {order.status === "unavailable" && <p role="alert" className="mt-3 rounded-lg border border-red-300/20 bg-red-300/5 px-3 py-2 text-xs text-red-100">{["replacement_arranged", "store_credit_arranged", "store_balance_issued"].includes(order.availabilityIssue?.resolutionStatus) ? `This order remains unavailable and must not be paid or dispatched.${linkedReplacement ? ` Continue with linked order #${linkedReplacement._id.slice(-6).toUpperCase()} (${linkedReplacement.status?.replace(/_/g, " ")}).` : ""}` : order.paymentStatus === "paid" && order.storeBalanceCreditedAt ? "The paid amount is in Store Balance. Do not dispatch this order." : order.paymentStatus === "paid" ? "The order is paid, but its Store Balance credit is not recorded. Resolve this in the Review queue before proceeding. Do not dispatch." : "Availability issue: do not collect payment or dispatch. Contact the customer to resolve their preference."}</p>}
-                {order.adminReviewFlags?.length > 0 && <div role="status" className="mt-3 rounded-lg border border-amber-300/20 bg-amber-300/5 px-3 py-2 text-xs text-amber-100"><p className="font-semibold mb-1">Review findings</p><ul className="list-disc pl-4 space-y-0.5">{order.adminReviewFlags.map((flag) => <li key={flag}>{flag}</li>)}</ul></div>}
-                {["cancelled", "expired", "unavailable"].includes(order.status) && order.paymentStatus === "paid" && !order.storeBalanceCreditedAt && <button type="button" onClick={() => retryStoreBalanceCredit(order)} disabled={updating === order._id} className="mt-3 rounded-lg border border-amber-300/25 px-3 py-2 text-xs text-amber-100 disabled:opacity-50">{updating === order._id ? "Crediting..." : "Retry Store Balance credit"}</button>}
-
-                {/* Expanded order details */}
+                {/* Full details stay in the document only while requested, keeping the list scannable. */}
                 {isOpen && (
-                  <div className="mt-4 pt-4 border-t border-cream/8 space-y-3">
+                  <section id={`order-details-${order._id}`} aria-label={`Details for order ${order._id.slice(-6).toUpperCase()}`} className="min-w-0 border-t border-cream/10 px-3 py-4 sm:px-4 lg:px-6">
+                    <div className="mb-4 grid gap-3 rounded-lg border border-cream/8 bg-mall-800/50 p-3 sm:grid-cols-2 lg:grid-cols-3">
+                      <div className="min-w-0 text-xs"><p className="mb-1 font-mono-tag text-[9px] uppercase tracking-wider text-cream/35">Customer</p><p className="break-words text-cream/80">{customerName}</p><p className="break-all text-cream/55">{customerEmail || "Email not provided"}</p><p className="break-words text-cream/55">{customerPhone || "Phone not provided"}</p></div>
+                      <div className="text-xs"><p className="mb-1 font-mono-tag text-[9px] uppercase tracking-wider text-cream/35">Order</p><p className="text-cream/70">{new Date(order.createdAt).toLocaleString("en-KE")} · {order.channel}</p><p className="text-cream/55">{order.items?.length || 0} item line{order.items?.length !== 1 ? "s" : ""}</p>{Number(order.storeBalanceApplied) > 0 && <p className="text-mall-accent">KSh {Number(order.storeBalanceApplied).toLocaleString()} store balance used</p>}{order.storeBalanceCreditedAt && <p className="text-emerald-300">KSh {storeBalanceCreditAmount(order).toLocaleString()} returned to store balance</p>}{order.storeBalanceClaimStatus === "pending" && <p className="text-amber-200">Guest balance awaiting verified account claim</p>}{order.storeBalanceClaimStatus === "claimed" && <p className="text-emerald-200">Guest balance claim complete</p>}</div>
+                      <div className="min-w-0 sm:col-span-2 lg:col-span-1"><label htmlFor={`order-status-${order._id}`} className="mb-1 block font-mono-tag text-[9px] uppercase tracking-wider text-cream/45">Update order status</label><select id={`order-status-${order._id}`} value={order.status} disabled={updating === order._id} onChange={(event) => updateStatus(order._id, event.target.value)} className="min-h-11 w-full rounded-lg border border-cream/15 bg-mall-800 px-3 py-2 text-sm text-cream outline-none focus:border-mall-accent disabled:opacity-50">{availableStatuses.map((status) => <option key={status} value={status}>{status === "delivered" && isCod ? "Delivered · record cash received" : STATUS_CONFIG[status].label}</option>)}</select></div>
+                    </div>
+                    {inconsistentCodParcel && <p role="alert" className="mb-3 rounded-lg border border-amber-300/20 bg-amber-300/5 px-3 py-2 text-xs text-amber-200">Review required: COD is for direct Nairobi CBD delivery, but this order has a parcel status. Only cancellation is available until this record is corrected.</p>}
+                    {inconsistentUnpaidFulfillment && <p role="alert" className="mb-3 rounded-lg border border-amber-300/20 bg-amber-300/5 px-3 py-2 text-xs text-amber-200">Review required: this online order is unpaid but has advanced into fulfillment. Do not dispatch or complete it until the payment is confirmed.</p>}
+                    {invalidCustomerDetails && <p role="alert" className="mb-3 rounded-lg border border-amber-300/20 bg-amber-300/5 px-3 py-2 text-xs text-amber-200">Customer details need review: check the name, email, and Kenyan mobile number before contacting or dispatching.</p>}
+                    {awaitingStockQuote && <p role="status" className="mb-3 rounded-lg border border-mall-accent/20 bg-mall-accent/5 px-3 py-2 text-xs text-cream/70">This order is waiting for its supplier availability check and confirmed quote. Do not collect payment or advance fulfillment here. <Link to="/admin/stock-requests" className="text-mall-accent underline">Open Stock Requests</Link>.</p>}
+                    {order.status === "expired" && order.paymentStatus === "paid" && <p role="alert" className="mb-3 rounded-lg border border-amber-300/20 bg-amber-300/5 px-3 py-2 text-xs text-amber-200">{order.storeBalanceCreditedAt ? "Payment arrived after expiry and its value is in Store Balance. Do not dispatch." : "Payment arrived after expiry, but its Store Balance credit is still outstanding. Do not dispatch."}</p>}
+                    {order.status === "cancelled" && order.paymentStatus === "paid" && <p role="alert" className="mb-3 rounded-lg border border-amber-300/20 bg-amber-300/5 px-3 py-2 text-xs text-amber-200">{order.storeBalanceCreditedAt ? "This paid order was cancelled. Its value is in Store Balance; cash refunds are not offered." : "This paid order was cancelled, but its Store Balance credit is still outstanding."}</p>}
+                    {order.status === "unavailable" && <p role="alert" className="mb-3 rounded-lg border border-red-300/20 bg-red-300/5 px-3 py-2 text-xs text-red-100">{["replacement_arranged", "store_credit_arranged", "store_balance_issued"].includes(order.availabilityIssue?.resolutionStatus) ? `This order remains unavailable and must not be paid or dispatched.${linkedReplacement ? ` Continue with linked order #${linkedReplacement._id.slice(-6).toUpperCase()} (${linkedReplacement.status?.replace(/_/g, " ")}).` : ""}` : order.paymentStatus === "paid" && order.storeBalanceCreditedAt ? "The paid amount is in Store Balance. Do not dispatch this order." : order.paymentStatus === "paid" ? "The order is paid, but its Store Balance credit is not recorded. Resolve this in the Review queue before proceeding. Do not dispatch." : "Availability issue: do not collect payment or dispatch. Contact the customer to resolve their preference."}</p>}
+                    {order.adminReviewFlags?.length > 0 && <div role="status" className="mb-3 rounded-lg border border-amber-300/20 bg-amber-300/5 px-3 py-2 text-xs text-amber-100"><p className="mb-1 font-semibold">Review findings</p><ul className="list-disc space-y-0.5 pl-4">{order.adminReviewFlags.map((flag) => <li key={flag}>{flag}</li>)}</ul></div>}
+                    {["cancelled", "expired", "unavailable"].includes(order.status) && order.paymentStatus === "paid" && !order.storeBalanceCreditedAt && <button type="button" onClick={() => retryStoreBalanceCredit(order)} disabled={updating === order._id} className="mb-3 min-h-11 rounded-lg border border-amber-300/25 px-3 py-2 text-xs text-amber-100 disabled:opacity-50">{updating === order._id ? "Crediting..." : "Retry Store Balance credit"}</button>}
+                    <div className="space-y-3">
                     {order.availabilityIssue?.itemIndexes?.length > 0 && <div className="rounded-xl border border-amber-300/20 bg-amber-300/5 p-3 text-xs space-y-2"><div className="space-y-1"><p className="font-semibold text-amber-100">Unavailable items</p><p className="text-cream/65">{order.availabilityIssue.itemIndexes.map((index) => order.items?.[index]?.name || `Item ${index + 1}`).join(", ")}</p>{order.availabilityIssue.reason && <p className="text-cream/45">Reason: {order.availabilityIssue.reason}</p>}<p className="text-cream/65">Customer preference: {order.availabilityIssue.customerChoice === "replacement" ? "Replacement requested" : ["store_credit", "store_balance"].includes(order.availabilityIssue.customerChoice) ? "Store balance requested" : "No preference submitted yet"}</p></div>{["replacement_arranged", "store_credit_arranged", "store_balance_issued"].includes(order.availabilityIssue.resolutionStatus) ? <div className="border-t border-cream/10 pt-2"><p className="font-semibold text-emerald-200">{order.availabilityIssue.resolutionStatus === "replacement_arranged" ? "Replacement arrangement recorded" : order.availabilityIssue.resolutionStatus === "store_balance_issued" || order.storeBalanceCreditedAt ? "Store Balance issued" : "Store Balance arrangement recorded · verify credit in Billing"}</p><p className="text-cream/55 mt-1">{order.availabilityIssue.resolutionMessage}</p><p className="text-cream/35 mt-1">This order remains unavailable. {order.availabilityIssue.resolutionStatus === "store_balance_issued" || order.storeBalanceCreditedAt ? "The paid amount is recorded in Store Balance; unpaid orders do not receive a balance." : order.availabilityIssue.resolutionStatus === "store_credit_arranged" ? "This records a customer agreement only; it does not confirm a Store Balance transaction." : "Check the order's payment and Store Balance record before proceeding."}</p>{order.availabilityIssue.resolutionStatus === "replacement_arranged" && (linkedReplacement && !["cancelled", "expired", "unavailable"].includes(linkedReplacement.status) ? <p className="mt-2 text-emerald-100">Latest replacement order #{linkedReplacement._id.slice(-6).toUpperCase()} · {linkedReplacement.status?.replace(/_/g, " ")} · KSh {Number(linkedReplacement.totalAmount).toLocaleString()}</p> : linkedReplacement?.status === "unavailable" && linkedReplacement._id !== order._id ? <p className="mt-2 text-amber-100">Resolve latest replacement order #{linkedReplacement._id.slice(-6).toUpperCase()} with the customer before creating another. Open that order from the Orders list.</p> : <AdminReplacementOrderForm key={`${order._id}-${linkedReplacement?._id || "new"}`} order={order} onCreated={(updated) => setOrders((prev) => prev.map((item) => item._id === order._id ? updated : item))} />)}</div> : <div><p className="text-cream/35">Contact the customer and agree on the next step. Paid orders add the paid amount to store balance; unpaid orders do not receive a balance.</p><button type="button" disabled={updating === order._id} onClick={() => resolveAvailabilityIssue(order)} className="mt-2 rounded-lg bg-mall-accent px-3 py-2 text-xs font-semibold text-mall-900 disabled:opacity-50">{updating === order._id ? "Saving..." : "Record agreed resolution"}</button></div>}</div>}
                     {["unpaid", "failed"].includes(order.paymentStatus) && !["cancelled", "expired", "unavailable"].includes(order.status) && isCod && ["collected", "delivered"].includes(order.status) && (
                       <button
@@ -803,8 +828,9 @@ export default function AdminOrders() {
                       <div className="flex justify-between text-cream mt-2 font-semibold"><span>Order total</span><span>KSh {Number(order.totalAmount || 0).toLocaleString()}</span></div>
                     </div>
                   </div>
+                  </section>
                 )}
-              </div>
+              </article>
             );
           })}
         </div>
