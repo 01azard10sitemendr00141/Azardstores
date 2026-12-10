@@ -163,6 +163,18 @@ async function shutdown(signal) {
   return shutdownPromise;
 }
 
+// Safety nets: log an unexpected failure instead of dying silently. A promise
+// rejection that nothing handled is logged and the server keeps running; an
+// uncaught exception leaves the process in an unknown state, so it shuts down
+// cleanly and lets the host restart it.
+process.on("unhandledRejection", (reason) => {
+  console.error("Unhandled promise rejection:", reason instanceof Error ? reason.stack || reason.message : reason);
+});
+process.on("uncaughtException", (error) => {
+  console.error("Uncaught exception:", error.stack || error.message);
+  shutdown("uncaughtException").finally(() => { process.exitCode = 1; });
+});
+
 process.on("SIGTERM", () => shutdown("SIGTERM"));
 process.on("SIGINT", () => shutdown("SIGINT"));
 
@@ -173,6 +185,9 @@ async function startServer() {
       throw new Error("JWT_SECRET must be a private random value with at least 32 characters");
     }
     if (process.env.NODE_ENV === "production") {
+      const { errors, warnings } = require("./config/productionChecks").collectProductionIssues(process.env);
+      warnings.forEach((message) => console.warn(`Production configuration warning: ${message}`));
+      if (errors.length) throw new Error(`Production configuration is incomplete: ${errors.join("; ")}`);
       const configuredClientUrl = process.env.CLIENT_URL?.trim();
       if (!configuredClientUrl) {
         throw new Error("CLIENT_URL must be set to the public storefront origin in production");

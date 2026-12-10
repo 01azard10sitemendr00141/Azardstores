@@ -234,10 +234,20 @@ const orderSchema = new Schema(
     mpesaCheckoutRequestId: { type: String, default: "", index: true },
     mpesaStatusQueriedAt: { type: Date, default: null },
     paymentInitiationAt: { type: Date, default: null },
-    paystackReference: { type: String, default: "", index: true },
+    paystackReference: { type: String, default: "" },
     paystackStatusQueriedAt: { type: Date, default: null },
   },
   { timestamps: true }
 );
+
+// A Paystack reference identifies one payment. The database refuses a second
+// order with the same reference, so a replayed or mistaken reference can never
+// be attached to two orders. Orders with no reference yet are left out.
+orderSchema.index(
+  { paystackReference: 1 },
+  { unique: true, partialFilterExpression: { paystackReference: { $type: "string", $gt: "" } } }
+);
+// Webhooks and the payment return page look orders up by any attempt reference.
+orderSchema.index({ "paymentAttempts.reference": 1 });
 
 module.exports = mongoose.model("Order", orderSchema);

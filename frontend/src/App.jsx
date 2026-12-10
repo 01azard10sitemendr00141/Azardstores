@@ -36,7 +36,7 @@ const Cookies = lazy(() => import("./pages/Cookies"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 import AdminRoute from "./components/AdminRoute";
 import CustomerAccountRoute from "./components/CustomerAccountRoute";
-import AdminLayout from "./components/AdminLayout";
+const AdminLayout = lazy(() => import("./components/AdminLayout"));
 const AdminOverview = lazy(() => import("./pages/admin/AdminOverview"));
 const AdminFloors = lazy(() => import("./pages/admin/AdminFloors"));
 const AdminShops = lazy(() => import("./pages/admin/AdminShops"));

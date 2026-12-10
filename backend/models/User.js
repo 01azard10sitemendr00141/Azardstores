@@ -68,4 +68,8 @@ userSchema.methods.comparePassword = function (candidate) {
   return bcrypt.compare(candidate, this.password);
 };
 
+// Phone numbers are used to find customers and to sign in, so look-ups by phone
+// must not scan the whole collection. Not unique: duplicates may already exist.
+userSchema.index({ phone: 1 }, { partialFilterExpression: { phone: { $gt: "" } } });
+
 module.exports = mongoose.model("User", userSchema);
