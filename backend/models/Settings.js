@@ -18,6 +18,8 @@ const deliveryRouteSchema = new mongoose.Schema({
 // PUT /api/settings — no page still has its own hardcoded copy of these.
 const settingsSchema = new mongoose.Schema(
   {
+    // Where customers collect pickup zone orders (shown on checkout and in emails).
+    pickupZoneAddress: { type: String, trim: true, maxlength: 500, default: "" },
     whatsappNumber: { type: String, default: "254140122685" },
     contactEmail: { type: String, default: "hello@azardstores.co.ke" },
     deliveryFee: { type: Number, default: 0 },

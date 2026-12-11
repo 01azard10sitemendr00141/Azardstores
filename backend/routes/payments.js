@@ -7,6 +7,7 @@ const { isPaystackConfigured, isPaystackMpesaConfigured, initializeTransaction, 
 const { sendOrderUpdateEmail } = require("../utils/email");
 const { normalizePhone } = require("../utils/normalizePhone");
 const { creditPaidOrderToStoreBalance, issueStoreBalance, customerStoreBalanceMessage } = require("../utils/storeBalance");
+const { amountDueOnline, collectByDate } = require("../utils/pickup");
 const { restoreOrderStockOnce } = require("../utils/orderStock");
 const { emitOrderEvent } = require("../utils/orderRealtime");
 const { paymentLimiter, paymentStatusLimiter } = require("../middleware/rateLimits");
@@ -227,7 +228,7 @@ router.put("/unmatched/:id/reconcile", protect, requireRole("admin"), async (req
       return res.status(409).json({ message: "This order already has a payment under refund review" });
     }
 
-    const expectedAmountSubunit = Math.round((Number(order.totalAmount || 0) - Number(order.storeBalanceApplied || 0)) * 100);
+    const expectedAmountSubunit = Math.round(amountDueOnline(order) * 100);
     if (unmatched.amountSubunit !== expectedAmountSubunit) {
       return res.status(409).json({ message: "The verified payment amount does not match the order balance due" });
     }
@@ -256,7 +257,7 @@ router.put("/unmatched/:id/reconcile", protect, requireRole("admin"), async (req
     if (order.paymentStatus !== "paid" && order.status === "pending") {
       throw reconciliationError("The order is still awaiting availability; contact the customer before applying this payment");
     }
-    const refreshedExpectedAmount = Math.round((Number(order.totalAmount || 0) - Number(order.storeBalanceApplied || 0)) * 100);
+    const refreshedExpectedAmount = Math.round(amountDueOnline(order) * 100);
     if (unmatched.amountSubunit !== refreshedExpectedAmount) {
       throw reconciliationError("The order balance changed during reconciliation; refresh and review the payment again");
     }
@@ -484,6 +485,10 @@ async function confirmOrderPayment(order, reference, { sendEmail = true } = {}) 
         receiptNumber,
         receiptIssuedAt: receivedAt,
         "paymentAttempts.$[attempt].status": "paid",
+        // Pickup zone: the collection deadline starts when payment is confirmed.
+        ...(order.deliveryArea === "pickup" && order.pickup
+          ? { "pickup.paidAt": receivedAt, "pickup.collectBy": collectByDate(order, receivedAt) }
+          : {}),
       },
       $push: { events: { type: "payment_received", label: "Payment received", createdAt: receivedAt } },
     },
@@ -500,7 +505,7 @@ async function confirmOrderPayment(order, reference, { sendEmail = true } = {}) 
       || persistedOrder.paystackReference
       || "";
     if (persistedOrder.paymentStatus === "paid" && paymentReference !== primaryReference) {
-      const amount = Math.max(0, Number(persistedOrder.totalAmount || 0) - Number(persistedOrder.storeBalanceApplied || 0));
+      const amount = amountDueOnline(persistedOrder);
       const result = await issueAdditionalPaymentCredit(persistedOrder._id, paymentReference, amount);
       extraPaymentRecorded = result.newlyCredited;
       persistedOrder = result.order;
@@ -646,9 +651,9 @@ async function reconcilePaystackMpesa(order, req) {
       // A successful charge lookup alone is not enough to settle an order;
       // verify amount, currency, reference, and live provider domain separately.
       const verified = await verifyTransaction(attempt.reference);
-      if (isVerifiedPayment(verified, attempt.reference, claimed.totalAmount - Number(claimed.storeBalanceApplied || 0))) {
+      if (isVerifiedPayment(verified, attempt.reference, amountDueOnline(claimed))) {
         await confirmOrderPayment(claimed, attempt.reference);
-      } else if (await recordPaymentMismatch(claimed, attempt.reference, verified, claimed.totalAmount - Number(claimed.storeBalanceApplied || 0))) {
+      } else if (await recordPaymentMismatch(claimed, attempt.reference, verified, amountDueOnline(claimed))) {
         // Keep the order unpaid and prevent another prompt until the verified
         // but mismatched payment has been reviewed by Azard Stores.
       } else if (["failed", "abandoned"].includes(verified.status)) {
@@ -724,11 +729,11 @@ router.post("/mpesa/initiate", paymentLimiter, optionalAuth, async (req, res, ne
           ) || await Order.findById(order._id) || order;
         } else if (charge.status === "success") {
           const verified = await verifyTransaction(pendingAttempt.reference);
-          if (isVerifiedPayment(verified, pendingAttempt.reference, order.totalAmount - Number(order.storeBalanceApplied || 0))) {
+          if (isVerifiedPayment(verified, pendingAttempt.reference, amountDueOnline(order))) {
             await confirmOrderPayment(order, pendingAttempt.reference);
             return res.json({ reference: pendingAttempt.reference, status: "success", displayText: "Payment confirmed." });
           }
-          if (await recordPaymentMismatch(order, pendingAttempt.reference, verified, order.totalAmount - Number(order.storeBalanceApplied || 0))) {
+          if (await recordPaymentMismatch(order, pendingAttempt.reference, verified, amountDueOnline(order))) {
             return res.status(409).json({ message: "Your M-Pesa payment needs review. The order remains unpaid; do not try paying again until Azard Stores contacts you." });
           }
           if (["failed", "abandoned"].includes(verified.status)) {
@@ -759,7 +764,7 @@ router.post("/mpesa/initiate", paymentLimiter, optionalAuth, async (req, res, ne
       charge = await initiateMpesaCharge({
         email,
         phone: `+${phone}`,
-        amount: Math.max(0, order.totalAmount - Number(order.storeBalanceApplied || 0)),
+        amount: amountDueOnline(order),
         reference,
         metadata: { orderId: order._id.toString(), paymentMethod: "mpesa" },
       });
@@ -833,13 +838,13 @@ router.post("/paystack/initialize", paymentLimiter, optionalAuth, async (req, re
     if (pendingAttempt) {
       try {
         const verified = await verifyTransaction(pendingAttempt.reference);
-        if (isVerifiedPayment(verified, pendingAttempt.reference, order.totalAmount - Number(order.storeBalanceApplied || 0))) {
+        if (isVerifiedPayment(verified, pendingAttempt.reference, amountDueOnline(order))) {
           await confirmOrderPayment(order, pendingAttempt.reference);
           pendingAttempt.status = "paid";
           await order.save();
           return res.status(409).json({ message: "This order has already been paid" });
         }
-        if (await recordPaymentMismatch(order, pendingAttempt.reference, verified, order.totalAmount - Number(order.storeBalanceApplied || 0))) {
+        if (await recordPaymentMismatch(order, pendingAttempt.reference, verified, amountDueOnline(order))) {
           return res.status(409).json({ message: "Paystack confirmed a payment that needs review. The order remains unpaid; do not try paying again until Azard Stores contacts you." });
         }
         if (!["failed", "abandoned"].includes(verified.status)) {
@@ -876,7 +881,7 @@ router.post("/paystack/initialize", paymentLimiter, optionalAuth, async (req, re
     try {
       ({ authorizationUrl } = await initializeTransaction({
         email,
-        amount: Math.max(0, order.totalAmount - Number(order.storeBalanceApplied || 0)),
+        amount: amountDueOnline(order),
         reference,
         callbackUrl: callbackUrl.toString(),
         metadata: { orderId: order._id.toString() },
@@ -953,9 +958,9 @@ router.post("/paystack/webhook", async (req, res) => {
       // Don't just trust the webhook payload — re-verify directly with
       // Paystack's API before marking paid, per their own recommendation.
       const verified = await verifyTransaction(data.reference);
-      if (isVerifiedPayment(verified, data.reference, order.totalAmount - Number(order.storeBalanceApplied || 0))) {
+      if (isVerifiedPayment(verified, data.reference, amountDueOnline(order))) {
         await confirmOrderPayment(order, data.reference);
-      } else if (await recordPaymentMismatch(order, data.reference, verified, order.totalAmount - Number(order.storeBalanceApplied || 0))) {
+      } else if (await recordPaymentMismatch(order, data.reference, verified, amountDueOnline(order))) {
         // The payment is safely retained for review; never label it as paid
         // or invite a duplicate payment attempt.
       } else {
@@ -993,14 +998,14 @@ router.get("/paystack/verify/:reference", paymentStatusLimiter, optionalAuth, as
 
     if (order.paymentStatus !== "paid") {
       const verified = await verifyTransaction(req.params.reference);
-      if (isVerifiedPayment(verified, req.params.reference, order.totalAmount - Number(order.storeBalanceApplied || 0))) {
+      if (isVerifiedPayment(verified, req.params.reference, amountDueOnline(order))) {
         await confirmOrderPayment(order, req.params.reference);
         const attempt = order.paymentAttempts.find((entry) => entry.reference === req.params.reference);
         if (attempt) attempt.status = "paid";
         await order.save();
         const io = req.app.get("io");
         emitOrderEvent(io, "order-status-updated", order);
-      } else if (await recordPaymentMismatch(order, req.params.reference, verified, order.totalAmount - Number(order.storeBalanceApplied || 0))) {
+      } else if (await recordPaymentMismatch(order, req.params.reference, verified, amountDueOnline(order))) {
         const io = req.app.get("io");
         emitOrderEvent(io, "order-status-updated", order);
       } else if (["failed", "abandoned"].includes(verified.status)) {

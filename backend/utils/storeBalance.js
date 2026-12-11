@@ -170,6 +170,8 @@ async function releaseOrderBalance(order) {
   order.storeBalanceStatus = "released";
 }
 
+const { paidValue } = require("./pickup");
+
 async function creditPaidOrderToStoreBalance(order, description = "Paid order could not be fulfilled") {
   const Order = require("../models/Order");
   let current = await Order.findById(order._id);
@@ -191,8 +193,8 @@ async function creditPaidOrderToStoreBalance(order, description = "Paid order co
 
   if (current.storeBalanceStatus !== "crediting") {
     const creditAmount = current.storeBalanceStatus === "released"
-      ? Math.max(0, Number(current.totalAmount || 0) - Number(current.storeBalanceApplied || 0))
-      : Number(current.totalAmount || 0);
+      ? Math.max(0, paidValue(current) - Number(current.storeBalanceApplied || 0))
+      : paidValue(current);
     const claim = await Order.updateOne(
       { _id: current._id, paymentStatus: "paid", storeBalanceCreditedAt: null, storeBalanceStatus: current.storeBalanceStatus },
       { $set: { storeBalanceStatus: "crediting", storeBalanceCreditedAmount: creditAmount } }
@@ -213,7 +215,7 @@ async function creditPaidOrderToStoreBalance(order, description = "Paid order co
     current.storeBalanceCreditedAmount = creditAmount;
   }
 
-  const intendedAmount = Math.max(0, Number(current.storeBalanceCreditedAmount ?? current.totalAmount));
+  const intendedAmount = Math.max(0, Number(current.storeBalanceCreditedAmount ?? paidValue(current)));
   const issued = intendedAmount > 0
     ? await issueStoreBalance({ order: current, amount: intendedAmount, reference: `order:${order._id}:unfulfilled-credit`, description })
     : { pendingClaim: false, amount: 0 };

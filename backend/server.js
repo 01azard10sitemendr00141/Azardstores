@@ -119,6 +119,7 @@ function registerRoutes() {
   app.use("/api/floors", require("./routes/floors"));
   app.use("/api/shops", require("./routes/shops"));
   app.use("/api/products", require("./routes/products"));
+  app.use("/api/orders", require("./routes/pickupOrders"));
   app.use("/api/orders", require("./routes/orders"));
   app.use("/api/purchase-orders", require("./routes/purchaseOrders"));
   app.use("/api/suppliers", require("./routes/suppliers"));

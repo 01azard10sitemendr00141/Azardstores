@@ -1,5 +1,6 @@
 const express = require("express");
 const { cancelWindowInfo } = require("../utils/cancelWindow");
+const { amountDueOnline, balanceDueAtZone, isPickup, newPickupTerms, PICKUP_DEFAULT_ADDRESS, collectByDate } = require("../utils/pickup");
 const { body, validationResult } = require("express-validator");
 const Order = require("../models/Order");
 const Product = require("../models/Product");
@@ -165,7 +166,7 @@ router.post(
     body("paymentMethod").optional().isIn(["cod", "mpesa", "paystack", "store_balance"]).withMessage("Invalid payment method"),
     body("storeBalanceAmount").optional().isFloat({ min: 0 }).toFloat().withMessage("Store balance amount is invalid"),
     body("deliveryAddress").trim().notEmpty().withMessage("Delivery address is required"),
-    body("deliveryArea").isIn(["nairobi-cbd", "nairobi-direct", "other"]).withMessage("Choose a valid delivery area"),
+    body("deliveryArea").isIn(["nairobi-cbd", "nairobi-direct", "other", "pickup"]).withMessage("Choose a valid delivery area"),
     body("deliveryAddress").isLength({ min: 8, max: 1000 }).withMessage("Enter a complete delivery or parcel collection location"),
     body("deliveryCounty").trim().notEmpty().isLength({ max: 100 }).withMessage("Enter the destination county"),
     body("deliveryTown").trim().notEmpty().isLength({ max: 100 }).withMessage("Enter the destination town or area"),
@@ -227,6 +228,20 @@ router.post(
         }
       }
 
+      // Pickup zone orders: the address is the store's own pickup zone, never
+      // whatever the browser sent, and there is no delivery fee or notes.
+      const pickupSettings = req.body.deliveryArea === "pickup" ? await Settings.findOne().select("pickupZoneAddress") : null;
+      if (req.body.deliveryArea === "pickup") {
+        req.body.deliveryCounty = "Nairobi";
+        req.body.deliveryTown = "Pickup zone";
+        req.body.deliveryAddress = pickupSettings?.pickupZoneAddress || PICKUP_DEFAULT_ADDRESS;
+        req.body.deliveryInstructions = "";
+        if (!["mpesa", "paystack", "store_balance"].includes(req.body.paymentMethod)) {
+          const err = new Error("Pickup orders are paid online: pay the 50% deposit or the full amount by M-Pesa or card.");
+          err.statusCode = 400;
+          throw err;
+        }
+      }
       const { items, channel, deliveryAddress, guestInfo, paymentMethod } = req.body;
       const normalizedGuestInfo = guestInfo && guestInfo.phone
         ? { ...guestInfo, email: guestInfo.email?.trim().toLowerCase(), phone: normalizePhone(guestInfo.phone) }
@@ -300,7 +315,7 @@ router.post(
         throw err;
       }
       let selectedDeliveryRoute = null;
-      if (req.body.deliveryArea !== "nairobi-cbd") {
+      if (req.body.deliveryArea !== "nairobi-cbd" && req.body.deliveryArea !== "pickup") {
         selectedDeliveryRoute = settings?.deliveryRoutes?.find((route) => route.active && route._id.toString() === req.body.deliveryRouteId);
         const expectedService = req.body.deliveryArea === "nairobi-direct" ? "direct" : "parcel";
         if (!selectedDeliveryRoute || (selectedDeliveryRoute.serviceType || "parcel") !== expectedService || selectedDeliveryRoute.county.toLowerCase() !== req.body.deliveryCounty.trim().toLowerCase() || selectedDeliveryRoute.town.toLowerCase() !== req.body.deliveryTown.trim().toLowerCase()) {
@@ -447,9 +462,11 @@ router.post(
       // Delivery fee comes from admin-configured Settings, never the client —
       // same trust boundary as product prices above. A freeDeliveryThreshold
       // of 0 means "disabled" (matches the admin form's "0 = disabled" hint).
-      const deliveryFee = req.body.deliveryArea === "nairobi-cbd"
-        ? getCbdDeliveryFee(subtotal, settings)
-        : selectedDeliveryRoute.fee;
+      const deliveryFee = req.body.deliveryArea === "pickup"
+        ? 0
+        : req.body.deliveryArea === "nairobi-cbd"
+          ? getCbdDeliveryFee(subtotal, settings)
+          : selectedDeliveryRoute.fee;
       if (req.body.expectedDeliveryFee !== undefined && Number(req.body.expectedDeliveryFee) !== Number(deliveryFee)) {
         return res.status(409).json({
           message: "The delivery charge changed while you were checking out. We refreshed delivery options; review your total before placing the order again.",
@@ -510,6 +527,7 @@ router.post(
           estimatedDays: selectedDeliveryRoute.estimatedDays,
         } : undefined;
         order.cbdDeliveryConfirmed = req.body.cbdDeliveryConfirmed === true;
+        if (req.body.deliveryArea === "pickup") order.pickup = newPickupTerms(req.body.pickupPayInFull === true, totalAmount, balanceAmount);
         order.channel = channel;
         order.paymentMethod = selectedPaymentMethod;
         order.status = "confirmed";
@@ -553,6 +571,7 @@ router.post(
           estimatedDays: selectedDeliveryRoute.estimatedDays,
         } : undefined,
         cbdDeliveryConfirmed: req.body.cbdDeliveryConfirmed === true,
+        ...(req.body.deliveryArea === "pickup" ? { pickup: newPickupTerms(req.body.pickupPayInFull === true, totalAmount, balanceAmount) } : {}),
         channel,
         paymentMethod: selectedPaymentMethod,
         stockNeedsReservation: true,
@@ -1098,7 +1117,7 @@ router.put("/:id/status", protect, requireRole("admin"), async (req, res, next) 
 
     const allowedNextStatuses = {
       pending: ["confirmed", "cancelled", "unavailable"],
-      confirmed: ["shipped", "delivered", "cancelled", "unavailable"],
+      confirmed: ["shipped", "delivered", "ready_for_collection", "cancelled", "unavailable"],
       shipped: ["ready_for_collection", "cancelled"],
       ready_for_collection: ["collected", "cancelled"],
       collected: [],
@@ -1141,20 +1160,40 @@ router.put("/:id/status", protect, requireRole("admin"), async (req, res, next) 
     if (["shipped", "ready_for_collection", "collected", "delivered"].includes(status) && !codOrder && existing.paymentStatus !== "paid") {
       return res.status(409).json({ message: "Confirm payment before processing or dispatching an online order" });
     }
-    if (["shipped", "ready_for_collection"].includes(status) && (codOrder || existing.deliveryArea !== "other")) {
+    const pickupOrder = isPickup(existing);
+    if (pickupOrder) {
+      if (!["ready_for_collection", "collected"].includes(status) && !["cancelled", "unavailable", "expired", "confirmed"].includes(status)) {
+        return res.status(409).json({ message: "Pickup orders are prepared, marked ready for collection, then marked collected." });
+      }
+      if (status === "ready_for_collection" && existing.status !== "confirmed") {
+        return res.status(409).json({ message: "Only a confirmed pickup order can be marked ready for collection" });
+      }
+      if (status === "collected" && existing.status !== "ready_for_collection") {
+        return res.status(409).json({ message: "Mark the pickup order ready for collection before handing it over" });
+      }
+      if (status === "collected" && balanceDueAtZone(existing) > 0) {
+        return res.status(409).json({ message: `Record the KSh ${balanceDueAtZone(existing).toLocaleString()} balance paid at the pickup zone before handing over the order.` });
+      }
+    } else if (status === "ready_for_collection" && existing.status === "confirmed") {
+      return res.status(409).json({ message: "Only pickup orders can be marked ready for collection straight after confirmation" });
+    }
+    if (!pickupOrder && ["shipped", "ready_for_collection"].includes(status) && (codOrder || existing.deliveryArea !== "other")) {
       return res.status(409).json({ message: "Only parcel orders can be shipped to a collection office" });
     }
     if (codOrder && status === "delivered" && (existing.deliveryArea !== "nairobi-cbd" || existing.status === "shipped" || existing.status === "ready_for_collection")) {
       return res.status(409).json({ message: "This COD order is outside the direct Nairobi CBD delivery flow. Review and correct the order before completing it." });
     }
-    if (status === "collected" && existing.deliveryArea !== "other") {
-      return res.status(409).json({ message: "Only parcel orders can be marked collected" });
+    if (status === "collected" && existing.deliveryArea !== "other" && !pickupOrder) {
+      return res.status(409).json({ message: "Only parcel and pickup orders can be marked collected" });
     }
     if (status === "collected" && !["shipped", "ready_for_collection"].includes(existing.status)) {
       return res.status(409).json({ message: "Parcel orders must be dispatched and marked ready for collection before collection" });
     }
     if (status === "collected" && existing.deliveryArea === "other" && !existing.parcelReference) {
       return res.status(409).json({ message: "Record a parcel reference before marking the order collected" });
+    }
+    if (status === "delivered" && pickupOrder) {
+      return res.status(409).json({ message: "Pickup orders are completed when the customer collects them" });
     }
     if (status === "delivered" && existing.deliveryArea === "other") {
       return res.status(409).json({ message: "Parcel orders are completed when the customer collects the parcel" });
@@ -1217,6 +1256,10 @@ router.put("/:id/status", protect, requireRole("admin"), async (req, res, next) 
       if (status === "shipped" && parcelReference?.trim()) transitionSet.parcelReference = parcelReference.trim();
       if (status === "ready_for_collection" && collectionBranch?.trim()) transitionSet.collectionBranch = collectionBranch.trim();
       if (["collected", "delivered"].includes(status) && !existing.deliveredAt) transitionSet.deliveredAt = new Date();
+      if (pickupOrder && status === "collected") {
+        transitionSet["pickup.collectedAt"] = new Date();
+        transitionSet["pickup.collectedBy"] = req.user._id;
+      }
       if (["collected", "delivered"].includes(status)) {
         transitionSet.deliveryConfirmation = {
           recipientName,
@@ -1294,6 +1337,10 @@ router.put("/:id/status", protect, requireRole("admin"), async (req, res, next) 
         existing.receiptNumber = existing.receiptNumber || `AS-R-${existing._id.toString().slice(-8).toUpperCase()}`;
         existing.receiptIssuedAt = new Date();
         existing.events.push({ type: "payment_received", label: "Paid with store balance", actor: req.user._id });
+        if (isPickup(existing) && existing.pickup) {
+          existing.pickup.paidAt = existing.receiptIssuedAt;
+          existing.pickup.collectBy = collectByDate(existing, existing.receiptIssuedAt);
+        }
       }
     }
 
