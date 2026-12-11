@@ -12,8 +12,7 @@ export default function Signup() {
   const { state } = useLocation();
   const claimOrderId = state?.claimOrderId || null;
   const [name, setName] = useState(state?.prefillName || "");
-  const [email, setEmail] = useState(state?.prefillEmail || "");
-  const [phone, setPhone] = useState("");
+  const [identifier, setIdentifier] = useState(state?.prefillEmail || "");
   const [password, setPassword] = useState("");
   const [showPw, setShowPw] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -22,11 +21,11 @@ export default function Signup() {
   async function handleSignup(e) {
     e.preventDefault();
     setError("");
-    if (!name.trim() || !email.trim() || !password.trim()) { setError("Please fill in all fields"); return; }
+    if (!name.trim() || !identifier.trim() || !password.trim()) { setError("Please fill in all fields"); return; }
     if (!isValidPassword(password)) { setError("Use a password with at least 12 characters and no more than 72 UTF-8 bytes."); return; }
     setLoading(true);
     try {
-      await signup(name, email, password, phone, claimOrderId);
+      await signup(name, identifier.trim(), password, claimOrderId);
       navigate("/dashboard");
     } catch (err) {
       setError(err.response?.data?.message || "Could not create account. Please try again.");
@@ -51,17 +50,7 @@ export default function Signup() {
 
       <form onSubmit={handleSignup}>
         <AuthInput label="Full Name" id="signup-name" name="name" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" />
-        <AuthInput label="Email" id="signup-email" name="email" autoComplete="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />
-        <AuthInput
-          id="signup-phone"
-          name="phone"
-          autoComplete="tel"
-          label={claimOrderId ? "Phone (used at checkout)" : "Phone (optional)"}
-          type="tel"
-          value={phone}
-          onChange={(e) => setPhone(e.target.value)}
-          placeholder="07XX XXX XXX"
-        />
+        <AuthInput label="Phone or email" id="signup-identifier" name="username" autoComplete="username" type="text" inputMode="email" value={identifier} onChange={(e) => setIdentifier(e.target.value)} placeholder="07XX XXX XXX or you@example.com" />
         <AuthInput
           id="signup-password"
           name="new-password"

@@ -291,6 +291,7 @@ async function issueStoreBalance({ order, amount, reference, description }) {
 async function claimPendingGuestBalance(user) {
   if (!user?.isEmailVerified) return 0;
   const email = String(user.email || "").toLowerCase();
+  if (!email) return 0;
   const PendingStoreBalance = require("../models/PendingStoreBalance");
   const touchedOrderIds = new Set();
   let total = 0;

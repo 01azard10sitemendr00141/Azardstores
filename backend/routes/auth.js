@@ -11,6 +11,7 @@ const { protect, requireRole, setAuthCookie, clearAuthCookie, signAuthToken } = 
 const { sendPasswordResetEmail, sendVerificationEmail, sendCheckoutEmailCode } = require("../utils/email");
 const { sendSms } = require("../utils/sms");
 const { normalizePhone } = require("../utils/normalizePhone");
+const { parseIdentifier, isKenyanMobile, EMAIL_PATTERN } = require("../utils/identifier");
 const { getVerificationCapabilities, isEmailVerificationLive } = require("../config/verification");
 const { claimPendingGuestBalance } = require("../utils/storeBalance");
 const { emitStoreBalanceUpdated } = require("../utils/orderRealtime");
@@ -86,14 +87,29 @@ router.get("/verification-methods", (req, res) => {
   res.json(getVerificationCapabilities());
 });
 
+// Sign-up and login accept either a phone number or an email. The form can
+// send one "identifier" field, or separate email / phone fields.
+function readSignupContacts(body) {
+  let email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+  let phone = typeof body.phone === "string" ? body.phone.trim() : "";
+  if (body.identifier !== undefined) {
+    const parsed = parseIdentifier(body.identifier);
+    if (!parsed) return { error: "Enter a valid email address or Kenyan mobile number" };
+    if (parsed.type === "email") email = parsed.value;
+    else phone = parsed.value;
+  }
+  if (!email && !phone) return { error: "Enter your phone number or email" };
+  if (email && (email.length > 254 || !EMAIL_PATTERN.test(email))) return { error: "Enter a valid email address up to 254 characters" };
+  if (phone && !isKenyanMobile(phone)) return { error: "Enter a valid Kenyan mobile number" };
+  return { email, phone: phone ? normalizePhone(phone) : "" };
+}
+
 // POST /api/auth/signup
 router.post(
   "/signup",
   authLimiter,
   [
     body("name").trim().isLength({ min: 1, max: 100 }).withMessage("Name must be between 1 and 100 characters"),
-    body("email").trim().isEmail().isLength({ max: 254 }).withMessage("Enter a valid email address up to 254 characters"),
-    body("phone").optional({ values: "falsy" }).isString().custom((phone) => /^254[17]\d{8}$/.test(normalizePhone(phone))).withMessage("Enter a valid Kenyan mobile number"),
     body("password").custom(isValidPassword).withMessage(PASSWORD_POLICY_MESSAGE),
   ],
   async (req, res, next) => {
@@ -102,45 +118,52 @@ router.post(
       if (!errors.isEmpty()) {
         return res.status(400).json({ message: errors.array()[0].msg });
       }
+      const contacts = readSignupContacts(req.body);
+      if (contacts.error) return res.status(400).json({ message: contacts.error });
 
-      const { name, email, password, phone } = req.body;
-      const normalizedEmail = email.trim().toLowerCase();
+      const { name, password } = req.body;
+      const { email, phone } = contacts;
 
-      const existing = await User.findOne({ email: exactEmailRegex(normalizedEmail) });
-      if (existing) {
-        return res.status(400).json({ message: "An account with this email already exists" });
+      if (email) {
+        const existing = await User.findOne({ email: exactEmailRegex(email) }).select("_id");
+        if (existing) return res.status(400).json({ message: "An account with this email already exists" });
+      }
+      if (phone) {
+        const existingPhone = await User.findOne({ phone }).select("_id");
+        if (existingPhone) return res.status(400).json({ message: "An account with this phone number already exists" });
       }
 
-      const normalizedPhone = normalizePhone(phone);
-      const user = await User.create({ name, email: normalizedEmail, password, phone: normalizedPhone });
+      const user = await User.create({ name, ...(email ? { email } : {}), password, phone });
 
-      // Send an email verification link — required before checkout
-      const verificationToken = crypto.randomBytes(32).toString("hex");
-      user.emailVerificationToken = crypto.createHash("sha256").update(verificationToken).digest("hex");
-      user.emailVerificationExpires = Date.now() + 24 * 60 * 60 * 1000; // 24h
-      await user.save();
-
-      await sendVerificationEmail(user.email, verificationToken).catch((err) =>
-        console.error("Failed to send verification email:", err.message)
-      );
+      // Email sign-ups get a verification link (required before paying).
+      // Phone-only sign-ups verify the phone with a WhatsApp code and add an
+      // email later, from the same place.
+      if (email) {
+        const verificationToken = crypto.randomBytes(32).toString("hex");
+        user.emailVerificationToken = crypto.createHash("sha256").update(verificationToken).digest("hex");
+        user.emailVerificationExpires = Date.now() + 24 * 60 * 60 * 1000; // 24h
+        await user.save();
+        await sendVerificationEmail(user.email, verificationToken).catch((err) =>
+          console.error("Failed to send verification email:", err.message)
+        );
+      }
 
       const token = signAuthToken(user);
       setAuthCookie(res, token);
       res.status(201).json({ token, user: sanitizeUser(user) });
     } catch (err) {
+      if (err?.code === 11000) return res.status(400).json({ message: "An account with these details already exists" });
       next(err);
     }
   }
 );
 
-// POST /api/auth/login
+// POST /api/auth/login - phone or email, plus password.
+// Body: { identifier, password } (older clients may still send { email, password }).
 router.post(
   "/login",
   authLimiter,
-  [
-    body("email").trim().isEmail().isLength({ max: 254 }).withMessage("Enter a valid email address up to 254 characters"),
-    body("password").notEmpty().withMessage("Password is required"),
-  ],
+  [body("password").notEmpty().withMessage("Password is required")],
   async (req, res, next) => {
     try {
       const errors = validationResult(req);
@@ -148,15 +171,20 @@ router.post(
         return res.status(400).json({ message: errors.array()[0].msg });
       }
 
-      const { email, password } = req.body;
-      const matchingUsers = await User.find({ email: exactEmailRegex(email) }).select("+password +tokenVersion").limit(2);
+      const identifier = parseIdentifier(req.body.identifier ?? req.body.email);
+      if (!identifier) {
+        return res.status(400).json({ message: "Enter a valid email address or Kenyan mobile number" });
+      }
+      const { password } = req.body;
+      const filter = identifier.type === "email" ? { email: exactEmailRegex(identifier.value) } : { phone: identifier.value };
+      const matchingUsers = await User.find(filter).select("+password +tokenVersion").limit(2);
       if (matchingUsers.length > 1) {
-        return res.status(409).json({ message: "This email is linked to multiple accounts. Contact Azard Stores to resolve the duplicate before signing in." });
+        return res.status(409).json({ message: `This ${identifier.type === "email" ? "email" : "phone number"} is linked to multiple accounts. Contact Azard Stores to resolve the duplicate before signing in.` });
       }
       const user = matchingUsers[0];
 
       if (!user || !(await user.comparePassword(password))) {
-        return res.status(401).json({ message: "Invalid email or password" });
+        return res.status(401).json({ message: "Invalid phone, email or password" });
       }
       if (user.accountSetupStage && user.accountSetupStage !== "complete") {
         return res.status(403).json({ message: "Finish setting up this account from the order page before signing in." });
@@ -179,6 +207,48 @@ router.post(
           console.error("Post-login account reconciliation failed:", backgroundError.message);
         });
     } catch (err) {
+      next(err);
+    }
+  }
+);
+
+// POST /api/auth/add-email - signed-in customers who joined with a phone
+// number add an email here. A verification link goes to it; the email must be
+// verified before paying.
+router.post(
+  "/add-email",
+  protect,
+  authLimiter,
+  [body("email").trim().isEmail().isLength({ max: 254 }).withMessage("Enter a valid email address up to 254 characters")],
+  async (req, res, next) => {
+    try {
+      const errors = validationResult(req);
+      if (!errors.isEmpty()) return res.status(400).json({ message: errors.array()[0].msg });
+      if (req.user.email) return res.status(400).json({ message: "This account already has an email address" });
+
+      const email = req.body.email.trim().toLowerCase();
+      const taken = await User.findOne({ email: exactEmailRegex(email) }).select("_id");
+      if (taken) return res.status(400).json({ message: "An account with this email already exists" });
+
+      const verificationToken = crypto.randomBytes(32).toString("hex");
+      const user = await User.findOneAndUpdate(
+        { _id: req.user._id, $or: [{ email: { $exists: false } }, { email: null }, { email: "" }] },
+        { $set: {
+          email,
+          isEmailVerified: false,
+          emailVerificationToken: crypto.createHash("sha256").update(verificationToken).digest("hex"),
+          emailVerificationExpires: new Date(Date.now() + 24 * 60 * 60 * 1000),
+        } },
+        { new: true }
+      );
+      if (!user) return res.status(400).json({ message: "This account already has an email address" });
+
+      await sendVerificationEmail(user.email, verificationToken).catch((err) =>
+        console.error("Failed to send verification email:", err.message)
+      );
+      res.json({ message: "We sent a verification link to your email.", user: sanitizeUser(user) });
+    } catch (err) {
+      if (err?.code === 11000) return res.status(400).json({ message: "An account with this email already exists" });
       next(err);
     }
   }
@@ -244,7 +314,7 @@ router.get("/store-balance", protect, async (req, res, next) => {
     // Retry any verified guest-order claims when the customer opens Billing.
     // The claim ledger is idempotent, so this is safe after transient failures.
     const claimedAmount = await claimPendingGuestBalance(req.user);
-    if (claimedAmount > 0) {
+    if (claimedAmount > 0 && req.user.email) {
       const email = String(req.user.email || "").trim().toLowerCase();
       const claimedOrders = await Order.find({ user: req.user._id, "guestInfo.email": exactEmailRegex(email) }).select("_id").lean();
       emitStoreBalanceUpdated(req.app.get("io"), req.user._id, claimedOrders.map((order) => order._id));
@@ -436,6 +506,7 @@ router.get("/verify-email", async (req, res, next) => {
 // POST /api/auth/resend-verification-email - logged-in users only
 router.post("/resend-verification-email", protect, authLimiter, async (req, res, next) => {
   try {
+    if (!req.user.email) return res.status(400).json({ message: "Add your email address first" });
     if (req.user.isEmailVerified) {
       return res.json({ message: "Your email is already verified" });
     }
@@ -461,6 +532,7 @@ router.post("/resend-verification-email", protect, authLimiter, async (req, res,
 // POST /api/auth/send-checkout-email-otp - signed-in checkout verification
 router.post("/send-checkout-email-otp", protect, authLimiter, async (req, res, next) => {
   try {
+    if (!req.user.email) return res.status(400).json({ message: "Add your email address first" });
     if (req.user.isEmailVerified) return res.json({ message: "Your email is already verified", verified: true });
     if (!isEmailVerificationLive()) {
       return res.status(503).json({ message: "Email verification is not available right now. Please try again later." });
@@ -576,6 +648,8 @@ router.post(
       if (req.user.isPhoneVerified && normalizePhone(req.user.phone) === phone) {
         return res.json({ message: "Your phone number is already verified.", verified: true });
       }
+      const phoneTaken = await User.exists({ phone, _id: { $ne: req.user._id } });
+      if (phoneTaken) return res.status(400).json({ message: "This phone number is already used by another account" });
       const caps = getVerificationCapabilities();
 
       if (!caps[channel]) {

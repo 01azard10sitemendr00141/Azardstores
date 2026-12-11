@@ -212,6 +212,12 @@ async function startServer() {
     }
     console.log(`Startup: application modules loaded in ${Date.now() - processStartedAt}ms`);
     await databaseConnection;
+    try {
+      await require("./utils/userIndexes").ensureUserIndexes(require("./models/User"));
+    } catch (indexError) {
+      // Existing email accounts keep working; only phone-only sign-up is affected.
+      console.error("Could not update the user email index:", indexError.message);
+    }
     await new Promise((resolve, reject) => {
       const onError = (error) => reject(error);
       server.once("error", onError);

@@ -717,17 +717,20 @@ router.get("/review", protect, requireRole("admin"), async (req, res, next) => {
 
 router.get("/my", protect, async (req, res, next) => {
   try {
-    const email = new RegExp(`^${escapeRegex(String(req.user.email || "").trim())}$`, "i");
+    // Phone-only accounts have no email yet. Never build an empty-email
+    // pattern: it would match every record that has a blank email.
+    const ownEmail = String(req.user.email || "").trim();
+    const email = ownEmail ? new RegExp(`^${escapeRegex(ownEmail)}$`, "i") : null;
     const orders = await Order.find({
       $or: [
         { user: req.user._id },
-        {
+        ...(email ? [{
           stockRequest: { $ne: null },
           $or: [
             { "billingSnapshot.email": email },
             { "guestInfo.email": email },
           ],
-        },
+        }] : []),
       ],
     })
       .populate("replacementOrder", "status totalAmount replacementPriceDifference")

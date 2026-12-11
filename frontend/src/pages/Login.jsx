@@ -10,7 +10,7 @@ export default function Login() {
   const { login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const [email, setEmail] = useState("");
+  const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [showPw, setShowPw] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -19,10 +19,10 @@ export default function Login() {
   async function handleLogin(e) {
     e.preventDefault();
     setError("");
-    if (!email.trim() || !password.trim()) { setError("Please fill in all fields"); return; }
+    if (!identifier.trim() || !password.trim()) { setError("Please fill in all fields"); return; }
     setLoading(true);
     try {
-      const user = await login(email, password);
+      const user = await login(identifier.trim(), password);
       if (location.state?.from && location.state.from.pathname !== "/login") {
         const { pathname, search, hash } = location.state.from;
         navigate(pathname.startsWith("/admin") && user?.role !== "admin"
@@ -35,7 +35,7 @@ export default function Login() {
       if (typeof message === "string") {
         setError(message);
       } else if (err.response?.status === 401) {
-        setError("Invalid email or password");
+        setError("Invalid phone, email or password");
       } else if (axios.isAxiosError(err) && !err.response) {
         setError("Can't reach the login service. Check that the backend is running and try again.");
       } else {
@@ -56,7 +56,7 @@ export default function Login() {
       <h1 className="font-display text-2xl sm:text-3xl text-cream mb-6">Log in</h1>
 
       <form onSubmit={handleLogin}>
-        <AuthInput label="Email" id="login-email" name="email" autoComplete="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />
+        <AuthInput label="Phone or email" id="login-identifier" name="username" autoComplete="username" type="text" inputMode="email" value={identifier} onChange={(e) => setIdentifier(e.target.value)} placeholder="07XX XXX XXX or you@example.com" />
         <AuthInput
           id="login-password"
           name="password"

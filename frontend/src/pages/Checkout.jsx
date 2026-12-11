@@ -6,6 +6,7 @@ import { useAuth } from "../context/AuthContext";
 import { useSettings } from "../context/SettingsContext";
 import api from "../api/client";
 import VerificationCenter from "../components/VerificationCenter";
+import AddEmailCard from "../components/AddEmailCard";
 import { getCbdDeliveryFee, hasFreeCbdDelivery } from "../utils/deliveryPricing";
 
 export default function Checkout() {
@@ -404,7 +405,7 @@ function CheckoutForm() {
                 </div>
                 <div className="border-b border-cream/10 px-0 py-2.5">
                   <p className="text-sm font-medium text-cream/80">Order updates email</p>
-                  <p className="mt-0.5 break-all text-sm text-cream">{user.email}</p>
+                  <p className="mt-0.5 break-all text-sm text-cream">{user.email || "No email yet"}</p>
                   {needsEmailVerification && <p className="mt-1 text-xs text-amber-200">Verify this email before submitting your order.</p>}
                 </div>
                 <label htmlFor="account-checkout-phone" className="block px-0 py-2.5">
@@ -592,7 +593,8 @@ function CheckoutForm() {
                   </div>
                 </div>
 
-                {needsEmailVerification && (
+                {needsEmailVerification && !user.email && <AddEmailCard />}
+                {needsEmailVerification && user.email && (
                   <div className="rounded-xl bg-mall-800/70 p-3.5">
                     <div className="flex items-start gap-2.5 mb-3">
                       <Mail size={15} className="text-mall-accent shrink-0 mt-0.5" />

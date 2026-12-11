@@ -5,7 +5,9 @@ const { Schema } = mongoose;
 const userSchema = new Schema(
   {
     name: { type: String, required: true, trim: true },
-    email: { type: String, required: true, unique: true, lowercase: true, trim: true },
+    // Optional: customers who sign up with a phone number add their email later.
+    // Uniqueness is enforced by a partial index created in utils/userIndexes.js.
+    email: { type: String, lowercase: true, trim: true },
     password: { type: String, required: true, select: false },
     phone: { type: String, default: "" },
     storeBalance: { type: Number, min: 0, default: 0 },

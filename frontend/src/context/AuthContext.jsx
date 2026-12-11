@@ -179,9 +179,10 @@ export function AuthProvider({ children }) {
     loadCurrentUser().catch(() => {});
   }, []);
 
-  async function login(email, password) {
+  // identifier is a phone number or an email.
+  async function login(identifier, password) {
     const guestWishlist = user ? [] : getWishlist();
-    const res = await api.post("/auth/login", { email, password });
+    const res = await api.post("/auth/login", { identifier, password });
     if (user) clearLocalWishlistWithoutSync();
     setSessionToken(res.data.token);
     activeWishlistUserId.current = String(res.data.user._id || res.data.user.id);
@@ -191,9 +192,10 @@ export function AuthProvider({ children }) {
     return res.data.user;
   }
 
-  async function signup(name, email, password, phone, claimOrderId) {
+  // identifier is a phone number or an email.
+  async function signup(name, identifier, password, claimOrderId) {
     const guestWishlist = user ? [] : getWishlist();
-    const res = await api.post("/auth/signup", { name, email, password, phone, claimOrderId });
+    const res = await api.post("/auth/signup", { name, identifier, password, claimOrderId });
     if (user) clearLocalWishlistWithoutSync();
     setSessionToken(res.data.token);
     activeWishlistUserId.current = String(res.data.user._id || res.data.user.id);

@@ -20,6 +20,7 @@ import CustomerCancellationForm from "../components/CustomerCancellationForm";
 import AccountSetupPanel from "../components/AccountSetupPanel";
 import { customerOrderEvents, customerRequestStatus, getCustomerOrderMessage, getCustomerPaymentSummary, getCustomerReturnMessage, orderEventLabel, orderEventNote, storeBalanceCreditAmount } from "../utils/orderEventDisplay";
 import { isReturnWindowOpen } from "../utils/returnWindow";
+import AddEmailCard from "../components/AddEmailCard";
 import { getAvailableReturnQuantities } from "../utils/returnQuantities";
 import { getWishlist, isWishlistStorageAvailable, replaceWishlist, subscribeToWishlist } from "../utils/wishlist";
 
@@ -994,15 +995,16 @@ function SettingsTab({ user }) {
 
           {/* Email â€” read only */}
           <div>
+            {!user.email && <AddEmailCard className="mb-3" />}
             <label htmlFor="profile-email" className="font-mono-tag text-[10px] uppercase text-cream/40 tracking-widest block mb-3">Email</label>
             <div className={rowClass}>
               <Mail size={14} className="text-cream/30 shrink-0" />
-              <input id="profile-email" value={user.email} readOnly className={`${inputClass} appearance-none border-0 outline-none ring-0 focus:outline-none focus:ring-0 cursor-not-allowed`} />
+              <input id="profile-email" value={user.email || ""} placeholder="No email yet" readOnly className={`${inputClass} appearance-none border-0 outline-none ring-0 focus:outline-none focus:ring-0 cursor-not-allowed`} />
               {user.isEmailVerified ? (
                 <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-400 shrink-0"><CheckCircle size={14} /> Verified</span>
-              ) : (
+              ) : user.email ? (
                 <button type="button" aria-label="Verify email address" onClick={handleVerifyEmail} disabled={emailResending} className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-300 hover:text-mall-accent disabled:opacity-50 shrink-0"><Clock size={14} /> {emailResending ? "Sending..." : "Verify"}</button>
-              )}
+              ) : null}
             </div>
             <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 mt-2">
               <p className="text-cream/25 text-[10px]">Email cannot be changed</p>

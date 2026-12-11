@@ -44,7 +44,7 @@ router.get("/mine", protect, async (req, res, next) => {
       status: { $ne: "converted" },
       $or: [
         { user: req.user._id },
-        { "guestInfo.email": new RegExp(`^${escapeRegex(email)}$`, "i") },
+        ...(email ? [{ "guestInfo.email": new RegExp(`^${escapeRegex(email)}$`, "i") }] : []),
       ],
     })
       .sort({ createdAt: -1 })
