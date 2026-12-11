@@ -1,6 +1,6 @@
 const express = require("express");
 const { cancelWindowInfo } = require("../utils/cancelWindow");
-const { amountDueOnline, balanceDueAtZone, isPickup, newPickupTerms, PICKUP_DEFAULT_ADDRESS, collectByDate } = require("../utils/pickup");
+const { amountDueOnline, balanceDueAtZone, isPickup, newPickupTerms, PICKUP_DEFAULT_ADDRESS, collectByDate, depositTarget } = require("../utils/pickup");
 const { body, validationResult } = require("express-validator");
 const Order = require("../models/Order");
 const Product = require("../models/Product");
@@ -485,6 +485,11 @@ router.post(
       const balanceAmount = Math.round(requestedBalance * 100) / 100;
       if (selectedPaymentMethod === "store_balance" && (!req.user || balanceAmount < totalAmount)) {
         const err = new Error("Store balance must cover the full order to use it as the only payment method"); err.statusCode = 400; throw err;
+      }
+      if (req.body.deliveryArea === "pickup" && req.body.pickupPayInFull !== true && balanceAmount >= depositTarget(totalAmount) && balanceAmount < totalAmount) {
+        const err = new Error("Your Store Balance covers more than the pickup deposit. Choose to pay in full, or use a smaller Store Balance amount.");
+        err.statusCode = 400;
+        throw err;
       }
       if (balanceAmount > 0 && selectedPaymentMethod === "cod" && balanceAmount < totalAmount && req.body.deliveryArea !== "nairobi-cbd") {
         const err = new Error("Cash on delivery is available only for Nairobi CBD orders"); err.statusCode = 400; throw err;
@@ -1201,7 +1206,7 @@ router.put("/:id/status", protect, requireRole("admin"), async (req, res, next) 
     if (status === "shipped" && !parcelReference?.trim() && !existing.parcelReference) {
       return res.status(400).json({ message: "Enter the parcel tracking or booking reference before dispatch" });
     }
-    if (status === "ready_for_collection" && !collectionBranch?.trim() && !existing.collectionBranch) return res.status(400).json({ message: "Enter the parcel collection branch" });
+    if (status === "ready_for_collection" && !isPickup(existing) && !collectionBranch?.trim() && !existing.collectionBranch) return res.status(400).json({ message: "Enter the parcel collection branch" });
     const recipientName = String(deliveryRecipient || "").trim().slice(0, 120);
     const handoverNote = String(deliveryNote || "").trim().slice(0, 500);
     if (["collected", "delivered"].includes(status) && !recipientName) return res.status(400).json({ message: "Record the name of the person who received or collected the order" });
@@ -1255,6 +1260,7 @@ router.put("/:id/status", protect, requireRole("admin"), async (req, res, next) 
       const transitionSet = { status };
       if (status === "shipped" && parcelReference?.trim()) transitionSet.parcelReference = parcelReference.trim();
       if (status === "ready_for_collection" && collectionBranch?.trim()) transitionSet.collectionBranch = collectionBranch.trim();
+      if (status === "ready_for_collection" && pickupOrder) transitionSet.collectionBranch = existing.deliveryAddress || "Azard Stores Pickup Zone";
       if (["collected", "delivered"].includes(status) && !existing.deliveredAt) transitionSet.deliveredAt = new Date();
       if (pickupOrder && status === "collected") {
         transitionSet["pickup.collectedAt"] = new Date();

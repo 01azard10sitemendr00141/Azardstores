@@ -35,6 +35,10 @@ function CheckoutForm() {
   const [storeBalanceToUse, setStoreBalanceToUse] = useState(0);
   const [currentStoreBalance, setCurrentStoreBalance] = useState(Number(user?.storeBalance || 0));
   const [paymentMethod, setPaymentMethod] = useState("cod");
+  // "delivery" = parcel or Nairobi delivery; "pickup" = free collection at the pickup zone.
+  const [fulfilment, setFulfilment] = useState("delivery");
+  const [pickupPayInFull, setPickupPayInFull] = useState(false);
+  const isPickup = fulfilment === "pickup";
   const [placing, setPlacing] = useState(false);
   const [error, setError] = useState("");
   const [checkoutAttempted, setCheckoutAttempted] = useState(false);
@@ -58,17 +62,21 @@ function CheckoutForm() {
   const isCbd = isCbdTown && !deliveryRouteId;
   const selectedDeliveryRoute = availableRoutes.find((route) => route._id === deliveryRouteId) || null;
   const destinationSelected = Boolean(deliveryCounty && deliveryTown);
-  const deliveryOptionSelected = isCbd || Boolean(selectedDeliveryRoute);
+  const deliveryOptionSelected = isPickup || isCbd || Boolean(selectedDeliveryRoute);
   const addressRequired = isCbd || selectedDeliveryRoute?.serviceType === "direct";
-  const deliveryArea = isCbd ? "nairobi-cbd" : selectedDeliveryRoute?.serviceType === "direct" ? "nairobi-direct" : "other";
+  const deliveryArea = isPickup ? "pickup" : isCbd ? "nairobi-cbd" : selectedDeliveryRoute?.serviceType === "direct" ? "nairobi-direct" : "other";
   const freeCbdThreshold = Math.max(0, Number(settings.freeDeliveryThreshold) || 0);
   const cbdFreeDeliveryApplied = isCbd && hasFreeCbdDelivery(totalAmount, freeCbdThreshold);
-  const deliveryFee = isCbd ? getCbdDeliveryFee(totalAmount, settings) : selectedDeliveryRoute?.fee || 0;
+  const deliveryFee = isPickup ? 0 : isCbd ? getCbdDeliveryFee(totalAmount, settings) : selectedDeliveryRoute?.fee || 0;
   const grandTotal = totalAmount + deliveryFee;
   const availableStoreBalance = Number(currentStoreBalance || 0);
   const balanceApplied = user ? Math.min(Math.max(0, Number(storeBalanceToUse) || 0), availableStoreBalance, grandTotal) : 0;
   const amountDue = Math.max(0, grandTotal - balanceApplied);
   const storeBalanceCoversTotal = Boolean(user && balanceApplied >= grandTotal && grandTotal > 0);
+  // Pickup zone: a fixed 50% deposit reserves the order; the rest is paid at the zone.
+  const pickupDeposit = Math.round(grandTotal * 50) / 100;
+  const pickupPayNow = isPickup ? (pickupPayInFull ? amountDue : Math.max(0, pickupDeposit - balanceApplied)) : amountDue;
+  const pickupPayAtZone = isPickup && !pickupPayInFull ? Math.max(0, amountDue - pickupPayNow) : 0;
   const paymentChoiceCount = storeBalanceCoversTotal
     ? 1
     : Number(isCbd) + Number(Boolean(settings.paymentMethods?.mpesa)) + Number(Boolean(settings.paymentMethods?.paystack));
@@ -117,14 +125,14 @@ function CheckoutForm() {
   }, []);
 
   useEffect(() => {
-    if (!isCbd && paymentMethod === "cod") {
+    if ((!isCbd || isPickup) && paymentMethod === "cod") {
       if (settings.paymentMethods?.mpesa) setPaymentMethod("mpesa");
       else if (settings.paymentMethods?.paystack) setPaymentMethod("paystack");
       else setPaymentMethod("");
     } else if (isCbd && !paymentMethod) {
       setPaymentMethod("cod");
     }
-  }, [isCbd, paymentMethod, settings.paymentMethods?.mpesa, settings.paymentMethods?.paystack]);
+  }, [isCbd, isPickup, paymentMethod, settings.paymentMethods?.mpesa, settings.paymentMethods?.paystack]);
 
   const phoneVerificationLive = Boolean(caps && (caps.sms || caps.whatsapp));
   const needsEmailVerification = Boolean(user && caps?.email && !user.isEmailVerified);
@@ -171,8 +179,8 @@ function CheckoutForm() {
   async function handleCheckout() {
     setError("");
     if (!paymentMethod && !storeBalanceCoversTotal) { setError("Online payment is not available yet, so parcel checkout cannot be placed. Please contact Azard Stores."); return; }
-    if (!deliveryCounty.trim() || !deliveryTown.trim() || (!isCbd && !selectedDeliveryRoute)) { setError("Choose a county and an available delivery option"); return; }
-    if ((isCbd || selectedDeliveryRoute?.serviceType === "direct") && address.trim().length < 8) { setError("Enter a complete street, building, or delivery address (at least 8 characters)"); return; }
+    if (!isPickup && (!deliveryCounty.trim() || !deliveryTown.trim() || (!isCbd && !selectedDeliveryRoute))) { setError("Choose a county and an available delivery option"); return; }
+    if (!isPickup && (isCbd || selectedDeliveryRoute?.serviceType === "direct") && address.trim().length < 8) { setError("Enter a complete street, building, or delivery address (at least 8 characters)"); return; }
     if (!user && (!guestName.trim() || !/\p{L}/u.test(guestName.trim()))) { setError("Please enter a valid name containing letters"); return; }
     const mobileInput = (user ? checkoutPhone : guestPhone).replace(/\D/g, "");
     if (!/^(?:254|0)?[17]\d{8}$/.test(mobileInput)) {
@@ -206,12 +214,13 @@ function CheckoutForm() {
       const res = await api.post("/orders", {
         items: items.map((i) => ({ productId: i.productId, quantity: i.quantity, variantId: i.variantId || undefined, expectedPrice: i.price })),
         channel: "cart",
-        deliveryAddress: selectedDeliveryRoute?.serviceType === "parcel" ? selectedDeliveryRoute.officeAddress : address.trim(),
-        deliveryInstructions: selectedDeliveryRoute?.serviceType === "parcel" ? address.trim() : "",
+        deliveryAddress: isPickup ? "Azard Stores Pickup Zone" : selectedDeliveryRoute?.serviceType === "parcel" ? selectedDeliveryRoute.officeAddress : address.trim(),
+        deliveryInstructions: !isPickup && selectedDeliveryRoute?.serviceType === "parcel" ? address.trim() : "",
         deliveryArea,
-        deliveryCounty,
-        deliveryTown,
-        deliveryRouteId: selectedDeliveryRoute?._id,
+        deliveryCounty: isPickup ? "Nairobi" : deliveryCounty,
+        deliveryTown: isPickup ? "Pickup zone" : deliveryTown,
+        deliveryRouteId: isPickup ? undefined : selectedDeliveryRoute?._id,
+        pickupPayInFull: isPickup ? pickupPayInFull : undefined,
         expectedDeliveryFee: deliveryFee,
         cbdDeliveryConfirmed,
         paymentMethod: storeBalanceCoversTotal ? "store_balance" : paymentMethod,
@@ -475,6 +484,29 @@ function CheckoutForm() {
             {/* Delivery destination */}
             <section aria-labelledby="delivery-heading" className="mb-6 pb-6 border-b border-cream/10">
               <div className="flex items-center gap-3 mb-4"><span className="relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-mall-orange/10 text-xs font-semibold text-mall-orange ring-4 ring-mall-900 shadow-[0_0_0_1px_rgba(255,105,0,0.45)]">2</span><div><h2 id="delivery-heading" className="text-lg font-semibold text-cream">Delivery destination</h2><p className="text-sm text-cream/80">Choose where your order should go</p></div></div>
+              <div role="group" aria-label="How do you want to get your order?" className="mb-4 grid grid-cols-2 gap-2">
+                {[["delivery", "Delivery"], ["pickup", "Pickup zone · Free"]].map(([value, label]) => (
+                  <button key={value} type="button" aria-pressed={fulfilment === value} onClick={() => setFulfilment(value)}
+                    className={`min-h-11 rounded-xl border px-3 text-sm transition ${fulfilment === value ? "bg-mall-orange text-mall-900 border-mall-orange font-semibold" : "border-cream/20 text-cream/90 hover:border-mall-orange/70"}`}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {isPickup && (
+                <div className="mb-2 space-y-3">
+                  <p className="text-sm leading-relaxed text-cream/80">Collect your order for free at the Azard Stores pickup zone. A deposit reserves it for you.</p>
+                  <div role="radiogroup" aria-label="How much do you want to pay now?" className="space-y-2">
+                    {[[false, `Pay 50% deposit · KSh ${pickupDeposit.toLocaleString()}`, "Collect within 3 days. Pay the rest at the pickup zone."], [true, `Pay in full · KSh ${grandTotal.toLocaleString()}`, "Collect within 7 days. You can ask once for 3 more days."]].map(([full, title, note]) => (
+                      <label key={String(full)} className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 ${pickupPayInFull === full ? "border-mall-orange bg-mall-orange/10" : "border-cream/20"}`}>
+                        <input type="radio" name="pickup-payment" checked={pickupPayInFull === full} onChange={() => setPickupPayInFull(full)} className="mt-1" />
+                        <span><span className="block text-sm font-medium text-cream">{title}</span><span className="block text-xs text-cream/75">{note}</span></span>
+                      </label>
+                    ))}
+                  </div>
+                  <p className="text-xs leading-relaxed text-cream/70">No payment is taken until Azard confirms the items are available. If you don't collect in time, what you paid goes to your Store Balance (no cash refunds).</p>
+                </div>
+              )}
+              {!isPickup && (<>
               <p className="mb-3 text-sm leading-relaxed text-cream/80">Delivery availability depends on your destination. Choose a county first to see supported towns and delivery options.</p>
               <div className="mb-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <label htmlFor="delivery-county" className="block min-w-0">
@@ -527,6 +559,7 @@ function CheckoutForm() {
               </label>}
               {user && <label className="mt-2 flex min-h-11 items-center gap-2 text-xs text-cream/80"><input type="checkbox" checked={saveAddressToAccount} onChange={(e) => setSaveAddressToAccount(e.target.checked)} className="accent-mall-accent"/>Save this destination to my account for next time</label>}
               {isCbd && <label className="mt-2 flex min-h-11 items-start gap-2 text-sm text-cream/80"><input type="checkbox" checked={cbdDeliveryConfirmed} onChange={(e) => setCbdDeliveryConfirmed(e.target.checked)} className="mt-1 accent-mall-accent" />I confirm this address is within Nairobi CBD. Azard Stores will verify the address before accepting COD.</label>}
+            </>)}
             </section>
 
             <p className="mb-5 text-sm leading-relaxed text-cream/80">{paymentTimingCopy}</p>
@@ -648,7 +681,7 @@ function CheckoutForm() {
                 {/* Place order button */}
                 <button
                   onClick={handleCheckout}
-                  disabled={placing || (!paymentMethod && !storeBalanceCoversTotal) || (!isCbd && !selectedDeliveryRoute)}
+                  disabled={placing || (!paymentMethod && !storeBalanceCoversTotal) || (!isPickup && !isCbd && !selectedDeliveryRoute)}
                   className="w-full min-h-12 flex items-center justify-center gap-2 bg-mall-orange text-mall-900 font-semibold py-3.5 rounded-xl hover:bg-mall-orangeDark transition disabled:opacity-50 mb-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-mall-800 focus-visible:ring-mall-orange"
                 >
                   {storeBalanceCoversTotal ? <Wallet size={15} /> : paymentMethod === "paystack" ? <CreditCard size={15} /> : paymentMethod === "mpesa" ? <Smartphone size={15} /> : <ShoppingBag size={15} />}

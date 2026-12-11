@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { ShoppingBag, ChevronRight, Clock, CheckCircle, Truck, XCircle, Package, Download } from "lucide-react";
+import AdminPickupPanel from "../../components/admin/AdminPickupPanel";
 import api from "../../api/client";
 import { connectRealtime } from "../../api/realtime";
 import { orderEventLabel, orderEventNote, storeBalanceCreditAmount } from "../../utils/orderEventDisplay";
@@ -22,7 +23,7 @@ const STATUSES = ["pending", "confirmed", "shipped", "ready_for_collection", "co
 
 const NEXT_STATUSES = {
   pending: ["confirmed", "cancelled", "unavailable"],
-  confirmed: ["shipped", "delivered", "cancelled", "unavailable"],
+  confirmed: ["shipped", "delivered", "ready_for_collection", "cancelled", "unavailable"],
   shipped: ["ready_for_collection", "cancelled"],
   ready_for_collection: ["collected", "cancelled"],
   collected: [],
@@ -182,7 +183,7 @@ export default function AdminOrders() {
       setDeliveryCompletionDialog({ order, status });
       return;
     }
-    if (["shipped", "ready_for_collection"].includes(status)) {
+    if (["shipped", "ready_for_collection"].includes(status) && orders.find((item) => item._id === id)?.deliveryArea !== "pickup") {
       const order = orders.find((item) => item._id === id);
       if (!order) return;
       setActionError("");
@@ -577,6 +578,13 @@ export default function AdminOrders() {
               if (!loadingComplete && ["shipped", "ready_for_collection", "collected", "delivered"].includes(status)) return false;
               if (order.cancellationRequests?.some((request) => request.status === "pending")) return false;
               if (isCod && ["shipped", "ready_for_collection"].includes(status)) return false;
+              if (order.deliveryArea === "pickup") {
+                // Pickup zone: preparing -> ready for collection -> collected (balance recorded first).
+                if (!["ready_for_collection", "collected", "cancelled", "unavailable"].includes(status)) return false;
+                if (status === "collected" && order.pickup?.balanceRecordedAt == null && !order.pickup?.payInFull && order.storeBalanceApplied < order.totalAmount && order.paymentStatus === "paid") return false;
+                return STATUSES.includes(status);
+              }
+              if (status === "ready_for_collection" && order.status === "confirmed") return false;
               if (["shipped", "ready_for_collection", "collected"].includes(status) && order.deliveryArea !== "other") return false;
               if (status === "delivered" && order.deliveryArea === "other") return false;
               if (isCod && status === "delivered" && order.deliveryArea !== "nairobi-cbd") return false;
@@ -796,7 +804,8 @@ export default function AdminOrders() {
                         {order.deliveryCorrection?.reason && <p className="mt-1 text-[10px] text-amber-200/70">Corrected {new Date(order.deliveryCorrection.correctedAt).toLocaleString("en-KE")}: {order.deliveryCorrection.reason}</p>}
                       </div>
                     )}
-                    {!(["collected", "delivered", "cancelled"].includes(order.status)) && <button onClick={() => correctDestination(order)} disabled={updating === order._id} className="rounded-lg border border-cream/15 px-3 py-2 text-xs text-cream/70 hover:border-cream/30 disabled:opacity-50">Correct delivery destination</button>}
+                    {order.deliveryArea === "pickup" && <AdminPickupPanel order={order} onUpdated={(updated) => setOrders((prev) => prev.map((o) => o._id === order._id ? { ...o, ...updated, user: o.user, replacementOrder: o.replacementOrder } : o))} />}
+                    {!(["collected", "delivered", "cancelled"].includes(order.status) || order.deliveryArea === "pickup") && <button onClick={() => correctDestination(order)} disabled={updating === order._id} className="rounded-lg border border-cream/15 px-3 py-2 text-xs text-cream/70 hover:border-cream/30 disabled:opacity-50">Correct delivery destination</button>}
                     <div className="ml-auto w-full max-w-xs border-t border-cream/8 pt-3 text-xs">
                       <div className="flex justify-between text-cream/40"><span>Items subtotal</span><span>KSh {order.items?.reduce((sum, item) => sum + item.price * item.quantity, 0).toLocaleString()}</span></div>
                       <div className="flex justify-between text-cream/40 mt-1"><span>Delivery</span><span>KSh {Number(order.deliveryFee || 0).toLocaleString()}</span></div>
