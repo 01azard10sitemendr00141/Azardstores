@@ -16,6 +16,9 @@ export default function ForgotPassword() {
   const [sent, setSent] = useState(false);
   // WhatsApp flow (phone numbers): { requestId, whatsappLink }
   const [whatsapp, setWhatsapp] = useState(null);
+  // SMS flow (used when WhatsApp is not connected): { requestId }
+  const [sms, setSms] = useState(null);
+  const [smsCode, setSmsCode] = useState("");
   const timer = useRef(null);
 
   // While the customer sends the WhatsApp message, check for approval and
@@ -47,6 +50,21 @@ export default function ForgotPassword() {
     return () => { stopped = true; clearTimeout(timer.current); };
   }, [whatsapp, navigate]);
 
+  async function handleSmsCode(e) {
+    e.preventDefault();
+    setError("");
+    if (!/^\d{6}$/.test(smsCode.trim())) { setError("Enter the 6-digit code"); return; }
+    setLoading(true);
+    try {
+      const res = await api.post("/auth/reset-by-code", { requestId: sms.requestId, code: smsCode.trim() });
+      navigate(`/reset-password?token=${encodeURIComponent(res.data.token)}`, { replace: true });
+    } catch (err) {
+      setError(err.response?.data?.message || "That code is wrong or has expired.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
   async function handleSubmit(e) {
     e.preventDefault();
     setError("");
@@ -56,6 +74,9 @@ export default function ForgotPassword() {
       const res = await api.post("/auth/forgot-password", { identifier: identifier.trim() });
       if (res.data.method === "whatsapp") {
         setWhatsapp({ requestId: res.data.requestId, whatsappLink: res.data.whatsappLink });
+      } else if (res.data.method === "sms") {
+        setMessage(res.data.message);
+        setSms({ requestId: res.data.requestId });
       } else {
         setMessage(res.data.message || "Check your inbox for a reset link.");
         setSent(true);
@@ -76,7 +97,18 @@ export default function ForgotPassword() {
       <p className="font-mono-tag text-[10px] uppercase text-mall-orange tracking-widest mb-2">Account recovery</p>
       <h1 className="font-display text-2xl sm:text-3xl text-cream mb-6">Reset your password</h1>
 
-      {whatsapp ? (
+      {sms ? (
+        <form onSubmit={handleSmsCode} className="mb-5">
+          <p className="text-cream/70 text-sm leading-relaxed mb-4">{message}</p>
+          <AuthInput id="forgot-sms-code" name="one-time-code" autoComplete="one-time-code" label="6-digit code" type="text" inputMode="numeric" maxLength={6}
+            value={smsCode} onChange={(e) => setSmsCode(e.target.value.replace(/\D/g, ""))} placeholder="123456" />
+          {error && <p role="alert" className="text-red-400 text-xs mb-4 mt-1">{error}</p>}
+          <button type="submit" disabled={loading}
+            className="w-full flex items-center justify-center gap-2 bg-mall-accent text-mall-900 font-semibold py-3.5 rounded-xl hover:bg-mall-accentDark transition disabled:opacity-50 text-sm">
+            {loading ? "Checking..." : "Continue"} {!loading && <ArrowRight size={14} />}
+          </button>
+        </form>
+      ) : whatsapp ? (
         <div className="mb-5">
           <p className="text-cream/70 text-sm leading-relaxed mb-4">
             Tap the button, then press <strong>Send</strong> in WhatsApp. The message is ready for you. We'll move on as soon as it arrives.

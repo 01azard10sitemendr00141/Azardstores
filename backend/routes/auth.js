@@ -9,14 +9,14 @@ const Order = require("../models/Order");
 const StoreBalanceTransaction = require("../models/StoreBalanceTransaction");
 const { protect, requireRole, setAuthCookie, clearAuthCookie, signAuthToken } = require("../middleware/auth");
 const { sendPasswordResetEmail, sendVerificationEmail, sendCheckoutEmailCode } = require("../utils/email");
-const { sendSms } = require("../utils/sms");
 const { normalizePhone } = require("../utils/normalizePhone");
 const { parseIdentifier, isKenyanMobile, EMAIL_PATTERN } = require("../utils/identifier");
 const { getVerificationCapabilities, isEmailVerificationLive } = require("../config/verification");
 const { claimPendingGuestBalance } = require("../utils/storeBalance");
 const { emitStoreBalanceUpdated } = require("../utils/orderRealtime");
 const { digestOtp, verifyOtp } = require("../utils/otp");
-const { startPhoneReset, collectResetToken } = require("../utils/phoneReset");
+const { startPhoneReset, collectResetToken, verifyResetCode, accountForPhone } = require("../utils/phoneReset");
+const { sendSms } = require("../utils/sms");
 
 const router = express.Router();
 const PASSWORD_POLICY_MESSAGE = "Password must be at least 12 characters and no more than 72 UTF-8 bytes.";
@@ -810,19 +810,41 @@ router.post(
       if (!identifier) return res.status(400).json({ message: "Enter a valid email address or Kenyan mobile number" });
 
       if (identifier.type === "phone") {
-        if (!getVerificationCapabilities().whatsapp) {
-          return res.status(503).json({ message: "Reset by phone isn't available yet. Use your email, or message us on WhatsApp for help." });
+        // Use whichever channel is live: WhatsApp, then SMS, then the account's
+        // email. The answer never says whether an account exists.
+        const caps = getVerificationCapabilities();
+        if (!caps.whatsapp && !caps.sms) {
+          const account = await accountForPhone(identifier.value);
+          if (account?.email) {
+            const resetToken = crypto.randomBytes(32).toString("hex");
+            const now = new Date();
+            const owner = await User.findOneAndUpdate(
+              { _id: account._id, $or: [{ resetPasswordSentAt: null }, { resetPasswordSentAt: { $exists: false } }, { resetPasswordSentAt: { $lte: new Date(now.getTime() - 60_000) } }] },
+              { $set: { resetPasswordToken: crypto.createHash("sha256").update(resetToken).digest("hex"), resetPasswordExpires: new Date(now.getTime() + 60 * 60 * 1000), resetPasswordSentAt: now } },
+              { new: true }
+            );
+            if (owner) await sendPasswordResetEmail(owner.email, resetToken).catch((err) => console.error("Failed to send reset email:", err.message));
+          }
+          return res.json({ method: "email", message: "If an account matches that number and has an email, we sent a reset link to it. If nothing arrives, message Azard Stores on WhatsApp and we will help you." });
         }
         const started = await startPhoneReset(identifier.value);
         if (!started) return res.status(429).json({ message: "Please wait a minute before trying again." });
-        const text = encodeURIComponent(`Reset my Azard Stores password: ${started.code}`);
-        return res.json({
-          method: "whatsapp",
-          message: "Open WhatsApp and tap Send to confirm it's you.",
-          requestId: started.requestId,
-          whatsappLink: `https://wa.me/${process.env.WHATSAPP_BUSINESS_NUMBER}?text=${text}`,
-          code: started.code,
-        });
+        if (caps.whatsapp) {
+          const text = encodeURIComponent(`Reset my Azard Stores password: ${started.code}`);
+          return res.json({
+            method: "whatsapp",
+            message: "Open WhatsApp and tap Send to confirm it's you.",
+            requestId: started.requestId,
+            whatsappLink: `https://wa.me/${process.env.WHATSAPP_BUSINESS_NUMBER}?text=${text}`,
+            code: started.code,
+          });
+        }
+        const account = await accountForPhone(identifier.value);
+        if (account) {
+          await sendSms(identifier.value, `Azard Stores: your password reset code is ${started.code}. It expires in 10 minutes. Never share it.`)
+            .catch((err) => console.error("Failed to send reset SMS:", err.message));
+        }
+        return res.json({ method: "sms", message: "If that number has an account, we sent a 6-digit code by SMS.", requestId: started.requestId });
       }
 
       const email = identifier.value;
@@ -858,6 +880,18 @@ router.post(
     }
   }
 );
+
+// POST /api/auth/reset-by-code - body { requestId, code }: the SMS route.
+router.post("/reset-by-code", passwordResetLimiter, async (req, res, next) => {
+  try {
+    const requestId = typeof req.body?.requestId === "string" ? req.body.requestId : "";
+    const code = typeof req.body?.code === "string" ? req.body.code.trim() : "";
+    if (!/^[a-f\d]{48}$/.test(requestId) || !/^\d{6}$/.test(code)) return res.status(400).json({ message: "Enter the 6-digit code" });
+    const result = await verifyResetCode(requestId, code);
+    if (result.status !== "approved") return res.status(400).json({ message: "That code is wrong or has expired." });
+    res.json(result);
+  } catch (err) { next(err); }
+});
 
 // GET /api/auth/reset-status?requestId=... - polled while the customer sends
 // the WhatsApp message. Returns { status: "pending" | "expired" } or, once,

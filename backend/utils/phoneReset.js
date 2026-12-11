@@ -77,4 +77,28 @@ async function collectResetToken(requestId, now = Date.now()) {
   return { status: "approved", token };
 }
 
-module.exports = { startPhoneReset, handleResetMessage, collectResetToken, hashRequestId };
+// SMS route (used when WhatsApp isn't connected): the customer types the code
+// we texted them. Wrong codes count against a limit of 5; the same generic
+// "invalid or expired" answer is given for every failure.
+async function verifyResetCode(requestId, code, now = Date.now()) {
+  const filter = { requestIdHash: hashRequestId(requestId), approvedAt: null, consumedAt: null, expiresAt: { $gt: new Date(now) } };
+  const request = await PhoneResetRequest.findOne(filter);
+  if (!request || request.attempts >= MAX_ATTEMPTS) return { status: "invalid" };
+  if (!verifyOtp(String(code || ""), request.codeHash)) {
+    await PhoneResetRequest.updateOne({ _id: request._id }, { $inc: { attempts: 1 } });
+    return { status: "invalid" };
+  }
+  const owners = await User.find({ phone: request.phone }).select("_id").limit(2);
+  if (owners.length !== 1) return { status: "invalid" };
+  const approved = await PhoneResetRequest.updateOne({ _id: request._id, approvedAt: null }, { $set: { approvedAt: new Date(now), user: owners[0]._id } });
+  if (!approved.modifiedCount) return { status: "invalid" };
+  return collectResetToken(requestId, now);
+}
+
+// Code to text to a number, only when exactly one account owns it.
+async function accountForPhone(phone) {
+  const owners = await User.find({ phone }).select("_id email").limit(2);
+  return owners.length === 1 ? owners[0] : null;
+}
+
+module.exports = { verifyResetCode, accountForPhone, startPhoneReset, handleResetMessage, collectResetToken, hashRequestId };
