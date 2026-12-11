@@ -21,10 +21,18 @@ function withoutKeys(value, keys) {
   return value;
 }
 
+const { cancelWindowInfo } = require("./cancelWindow");
+
 function customerOrderView(order) {
   if (!order) return order;
   const view = typeof order.toObject === "function" ? order.toObject() : JSON.parse(JSON.stringify(order));
   withoutKeys(view, PRIVATE_ORDER_FIELDS);
+
+  // Lets the order screen show the "cancel within 1 hour" countdown.
+  const cancelWindow = cancelWindowInfo(order);
+  view.cancelWindow = cancelWindow.applies
+    ? { open: cancelWindow.open, closesAt: cancelWindow.closesAt }
+    : null;
 
   if (Array.isArray(view.paymentAttempts)) {
     view.paymentAttempts = view.paymentAttempts.map((attempt) => withoutKeys(attempt, ["phone"]));

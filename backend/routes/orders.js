@@ -1,4 +1,5 @@
 const express = require("express");
+const { cancelWindowInfo } = require("../utils/cancelWindow");
 const { body, validationResult } = require("express-validator");
 const Order = require("../models/Order");
 const Product = require("../models/Product");
@@ -1777,6 +1778,7 @@ router.post("/:id/cancel-request", customerOrderActionLimiter, optionalAuth, asy
     if (reason.length < 8 || reason.length > 500) return res.status(400).json({ message: "Cancellation reason must be between 8 and 500 characters" });
     if (order.paymentStatus === "paid") {
       if (!["pending", "confirmed"].includes(order.status)) return res.status(409).json({ message: "Cancellation requests are available before dispatch. Contact Azard Stores for help with an order already sent." });
+      if (!cancelWindowInfo(order).open) return res.status(409).json({ message: "The 1-hour cancellation window has closed. Contact Azard Stores for help." });
       if (order.cancellationRequests.some((request) => request.status === "pending")) return res.status(409).json({ message: "Your cancellation request is already waiting for review" });
       const updatedOrder = await Order.findOneAndUpdate(
         {

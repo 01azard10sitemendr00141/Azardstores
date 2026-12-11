@@ -21,6 +21,7 @@ import AccountSetupPanel from "../components/AccountSetupPanel";
 import { customerOrderEvents, customerRequestStatus, getCustomerOrderMessage, getCustomerPaymentSummary, getCustomerReturnMessage, orderEventLabel, orderEventNote, storeBalanceCreditAmount } from "../utils/orderEventDisplay";
 import { isReturnWindowOpen } from "../utils/returnWindow";
 import AddEmailCard from "../components/AddEmailCard";
+import CancelOrderButton from "../components/CancelOrderButton";
 import { getAvailableReturnQuantities } from "../utils/returnQuantities";
 import { getWishlist, isWishlistStorageAvailable, replaceWishlist, subscribeToWishlist } from "../utils/wishlist";
 
@@ -742,7 +743,7 @@ function OrdersTab() {
                     {order.deliveryRoute?.serviceType === "parcel" && order.deliveryRoute?.carrier && <p className="text-cream/40 text-xs mt-1">{order.deliveryRoute.carrier} · {order.deliveryRoute.officeName}{order.deliveryRoute.officeAddress ? ` · ${order.deliveryRoute.officeAddress}` : ""}</p>}
                   </div>
                 )}
-                {!accountSetupRequired && (["pending", "confirmed"].includes(order.status) && !order.cancellationRequests?.some((request) => request.status === "pending")) && <button onClick={() => cancelOrder(order)} className="inline-flex min-h-11 items-center rounded-lg px-3 text-xs text-red-300 hover:text-red-200 sm:min-h-0">{order.paymentStatus === "paid" ? "Request cancellation" : "Cancel order"}</button>}
+                {!accountSetupRequired && (["pending", "confirmed"].includes(order.status) && !order.cancellationRequests?.some((request) => request.status === "pending")) && <CancelOrderButton order={order} onCancel={cancelOrder} />}
                 {!accountSetupRequired && isReturnWindowOpen(order) && getAvailableReturnQuantities(order).some((quantity) => quantity > 0) && <button onClick={() => requestReturn(order)} className="inline-flex min-h-11 items-center rounded-lg px-3 text-xs text-mall-accent hover:underline sm:min-h-0">Request return or exchange</button>}
               </div>
             )}
