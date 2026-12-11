@@ -16,6 +16,7 @@ const { getVerificationCapabilities, isEmailVerificationLive } = require("../con
 const { claimPendingGuestBalance } = require("../utils/storeBalance");
 const { emitStoreBalanceUpdated } = require("../utils/orderRealtime");
 const { digestOtp, verifyOtp } = require("../utils/otp");
+const { startPhoneReset, collectResetToken } = require("../utils/phoneReset");
 
 const router = express.Router();
 const PASSWORD_POLICY_MESSAGE = "Password must be at least 12 characters and no more than 72 UTF-8 bytes.";
@@ -73,6 +74,11 @@ const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 20,
   message: { message: "Too many attempts, please try again later" },
+});
+const resetStatusLimiter = rateLimit({
+  windowMs: 5 * 60 * 1000,
+  max: 150,
+  message: { message: "Too many checks. Please try again shortly." },
 });
 const passwordResetLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -789,14 +795,37 @@ router.post(
   }
 );
 
-// POST /api/auth/forgot-password
+// POST /api/auth/forgot-password - body { identifier } (email or phone;
+// older clients may send { email }).
+// Email: a reset link goes to that address.
+// Phone: the customer sends a code from their number on WhatsApp, then the
+// browser collects a one-time reset token (GET /reset-status).
+// Unknown emails and phones get the same answer as known ones.
 router.post(
   "/forgot-password",
   passwordResetLimiter,
-  [body("email").trim().isEmail().isLength({ max: 254 }).withMessage("Enter a valid email address up to 254 characters")],
   async (req, res, next) => {
     try {
-      const { email } = req.body;
+      const identifier = parseIdentifier(req.body.identifier ?? req.body.email);
+      if (!identifier) return res.status(400).json({ message: "Enter a valid email address or Kenyan mobile number" });
+
+      if (identifier.type === "phone") {
+        if (!getVerificationCapabilities().whatsapp) {
+          return res.status(503).json({ message: "Reset by phone isn't available yet. Use your email, or message us on WhatsApp for help." });
+        }
+        const started = await startPhoneReset(identifier.value);
+        if (!started) return res.status(429).json({ message: "Please wait a minute before trying again." });
+        const text = encodeURIComponent(`Reset my Azard Stores password: ${started.code}`);
+        return res.json({
+          method: "whatsapp",
+          message: "Open WhatsApp and tap Send to confirm it's you.",
+          requestId: started.requestId,
+          whatsappLink: `https://wa.me/${process.env.WHATSAPP_BUSINESS_NUMBER}?text=${text}`,
+          code: started.code,
+        });
+      }
+
+      const email = identifier.value;
       const resetToken = crypto.randomBytes(32).toString("hex");
       const now = new Date();
       const user = await User.findOneAndUpdate(
@@ -817,18 +846,31 @@ router.post(
       );
 
       // Keep the same response for unknown accounts and cooldown requests.
-      if (!user) return res.json({ message: "If an account matches that email, a reset link is queued for delivery." });
+      if (!user) return res.json({ method: "email", message: "If an account matches that email, a reset link is queued for delivery." });
 
       await sendPasswordResetEmail(user.email, resetToken).catch((err) =>
         console.error("Failed to send reset email:", err.message)
       );
 
-      res.json({ message: "If an account matches that email, a reset link is queued for delivery." });
+      res.json({ method: "email", message: "If an account matches that email, a reset link is queued for delivery." });
     } catch (err) {
       next(err);
     }
   }
 );
+
+// GET /api/auth/reset-status?requestId=... - polled while the customer sends
+// the WhatsApp message. Returns { status: "pending" | "expired" } or, once,
+// { status: "approved", token } to use on /reset-password.
+router.get("/reset-status", resetStatusLimiter, async (req, res, next) => {
+  try {
+    const requestId = typeof req.query.requestId === "string" ? req.query.requestId : "";
+    if (!/^[a-f\d]{48}$/.test(requestId)) return res.status(400).json({ message: "Reset request is invalid" });
+    res.json(await collectResetToken(requestId));
+  } catch (err) {
+    next(err);
+  }
+});
 
 // POST /api/auth/reset-password
 router.post(
@@ -862,10 +904,14 @@ router.post(
           $unset: { resetPasswordToken: "", resetPasswordExpires: "" },
         },
         { new: true, runValidators: true }
-      );
+      ).select("+tokenVersion");
       if (!user) return res.status(400).json({ message: "Reset link is invalid or has expired" });
 
-      res.json({ message: "Password has been reset. You can now log in." });
+      // The version bump signed out every other device; this one is signed in
+      // with the new password straight away.
+      const sessionToken = signAuthToken(user);
+      setAuthCookie(res, sessionToken);
+      res.json({ message: "Password has been reset. You are now signed in.", token: sessionToken, user: sanitizeUser(user) });
     } catch (err) {
       next(err);
     }

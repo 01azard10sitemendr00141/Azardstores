@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useSearchParams, useNavigate, Link } from "react-router-dom";
 import { Eye, EyeOff, ArrowRight, ShoppingBag, CheckCircle } from "lucide-react";
 import api from "../api/client";
+import { useAuth } from "../context/AuthContext";
 import AuthLayout from "../components/AuthLayout";
 import AuthInput from "../components/AuthInput";
 import { isValidPassword } from "../utils/passwordPolicy";
@@ -10,6 +11,7 @@ export default function ResetPassword() {
   const [params] = useSearchParams();
   const token = params.get("token") || "";
   const navigate = useNavigate();
+  const { updateSessionToken, updateCurrentUser } = useAuth();
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPw, setShowPw] = useState(false);
@@ -25,9 +27,16 @@ export default function ResetPassword() {
     if (password !== confirmPassword) { setError("Passwords do not match"); return; }
     setLoading(true);
     try {
-      await api.post("/auth/reset-password", { token, password });
+      const res = await api.post("/auth/reset-password", { token, password });
       setDone(true);
-      setTimeout(() => navigate("/login"), 1500);
+      // The reset signs this device in; every other device is signed out.
+      if (res.data?.token && res.data?.user) {
+        updateSessionToken(res.data.token);
+        updateCurrentUser(res.data.user);
+        setTimeout(() => navigate("/dashboard"), 1500);
+      } else {
+        setTimeout(() => navigate("/login"), 1500);
+      }
     } catch (err) {
       setError(err.response?.data?.message || "Could not reset password");
     } finally {

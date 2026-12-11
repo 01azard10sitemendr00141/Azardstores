@@ -69,6 +69,10 @@ async function handleIncomingMessage(body) {
   const codeMatch = text.match(/\b(\d{6})\b/); // pull the 6-digit code out of whatever they sent
   if (!codeMatch) return;
 
+  // A "forgot password" code takes priority over phone verification: the
+  // sender's own number is the proof, so nothing else needs to match.
+  if (await require("../utils/phoneReset").handleResetMessage(fromPhone, codeMatch[1])) return;
+
   const user = await User.findOne({
     phone: fromPhone,
     phoneOtpChannel: "whatsapp",
