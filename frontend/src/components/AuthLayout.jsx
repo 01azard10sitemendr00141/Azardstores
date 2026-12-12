@@ -10,11 +10,11 @@ const BENEFITS = [
 
 // Shared shell for Log in, Sign up and the password pages.
 // The wallpaper stays full-screen and sharp. The form sits on a frosted strip
-// (it blurs the photo behind it): the whole screen on a phone, the full-height
-// right side on iPad and laptop, with a single thin line on its left edge.
+// (it blurs the photo behind it): a bordered panel around the form on a phone,
+// the full-height right side on iPad and laptop with one thin line on its left.
 export default function AuthLayout({ children, quote, subquote, image }) {
   return (
-    <div className="relative min-h-screen bg-mall-900 text-cream md:flex">
+    <div className="relative flex min-h-screen items-center justify-center bg-mall-900 text-cream md:items-stretch md:justify-start">
       {image ? <img src={image} alt="" className="absolute inset-0 h-full w-full object-cover" /> : null}
       <div aria-hidden="true" className="absolute inset-0 bg-mall-900/25" />
       <div aria-hidden="true" className="absolute inset-0 hidden md:block bg-gradient-to-t from-mall-900/70 via-transparent to-transparent" />
@@ -37,7 +37,7 @@ export default function AuthLayout({ children, quote, subquote, image }) {
       </div>
       <div className="hidden flex-1 md:block lg:hidden" aria-hidden="true" />
 
-      <section className="relative z-10 flex min-h-screen w-full flex-col justify-center border-cream/25 bg-mall-900/45 px-6 py-16 backdrop-blur-xl sm:px-10 md:w-[440px] md:shrink-0 md:border-l lg:w-[500px]">
+      <section className="relative z-10 mx-4 my-16 w-full max-w-md rounded-2xl border border-cream/25 bg-mall-900/40 px-6 py-8 backdrop-blur-xl sm:px-8 md:m-0 md:flex md:min-h-screen md:w-[440px] md:max-w-none md:shrink-0 md:flex-col md:justify-center md:rounded-none md:border-0 md:border-l md:bg-mall-900/45 md:px-10 md:py-16 lg:w-[500px]">
         <div className="mx-auto w-full max-w-sm">
           <Link to="/" aria-label="Azard Stores home" className="mb-6 block">
             <img src="/pics/azard-stores-wordmark.webp" alt="Azard Stores" width="640" height="320" fetchPriority="high" className="mx-auto h-24 w-auto object-contain" />
