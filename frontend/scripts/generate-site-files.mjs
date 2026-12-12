@@ -340,6 +340,9 @@ async function generateAttributePages(distDir, template, siteUrl, products) {
   return routes;
 }
 
+// Real "last changed" dates for the sitemap, so search engines know what to re-check.
+const productLastmod = new Map();
+
 async function generateProductPages(siteUrl) {
   const configuredApi = String(process.env.VITE_API_URL || "").trim().replace(/\/+$/, "");
   const apiBase = configuredApi
@@ -398,7 +401,10 @@ async function generateProductPages(siteUrl) {
       const outputPath = resolve(distDir, `product/${product.slug}/index.html`);
       await mkdir(dirname(outputPath), { recursive: true });
       await writeFile(outputPath, productDocument(template, product, siteUrl));
-      generatedPaths.push(`/product/${encodeURIComponent(product.slug)}`);
+      const productPath = `/product/${encodeURIComponent(product.slug)}`;
+      generatedPaths.push(productPath);
+      const modified = new Date(product.updatedAt);
+      if (Number.isFinite(modified.getTime())) productLastmod.set(productPath, modified.toISOString().slice(0, 10));
     }
     if (page >= Number(data.pages || 1)) {
       if (total > 0 && generatedPaths.length === 0) throw new Error("Product API returned no products despite reporting a non-empty catalog");
@@ -434,7 +440,7 @@ if (siteUrl) {
     const productsAndPages = await generateProductPages(siteUrl);
     catalogRoutes = productsAndPages;
     const locations = [...new Set([...publicRoutes, ...catalogRoutes])];
-    const urls = locations.map((route) => `  <url><loc>${xmlEscape(siteUrl)}${xmlEscape(route)}</loc></url>`).join("\n");
+    const urls = locations.map((route) => `  <url><loc>${xmlEscape(siteUrl)}${xmlEscape(route)}</loc>${productLastmod.has(route) ? `<lastmod>${productLastmod.get(route)}</lastmod>` : ""}</url>`).join("\n");
     await writeFile(resolve(distDir, "sitemap.xml"), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`);
   } catch (error) {
     throw new Error(`SEO catalog generation failed: ${error.message}`);

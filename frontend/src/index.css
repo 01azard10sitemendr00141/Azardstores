@@ -19,11 +19,13 @@ button:focus-visible {
   outline-offset: 2px;
 }
 
+/* Form fields always get a visible keyboard focus ring (WCAG 2.4.7). Checkout
+   fields have their own orange treatment below and switch this one off. */
 input:focus-visible,
 select:focus-visible,
 textarea:focus-visible {
-  outline: none !important;
-  box-shadow: none !important;
+  outline: 2px solid #ff6900;
+  outline-offset: 1px;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -92,6 +94,7 @@ textarea:focus-visible {
 .checkout-panel input:not([type="checkbox"]):focus-visible,
 .checkout-panel select:focus-visible,
 .checkout-panel textarea:focus-visible {
+  outline: none;
   border-color: #ff6900;
   box-shadow: 0 0 0 2px #ff6900 !important;
 }
