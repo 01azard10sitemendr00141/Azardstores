@@ -29,6 +29,7 @@ export default function Signup() {
   const [name, setName] = useState(state?.prefillName || "");
   const [identifier, setIdentifier] = useState(state?.prefillEmail || "");
   const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
   const [showPw, setShowPw] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -39,6 +40,7 @@ export default function Signup() {
     setError("");
     if (!name.trim() || !identifier.trim() || !password.trim()) { setError("Fill in your name, phone or email, and a password."); return; }
     if (!isValidPassword(password)) { setError(`Use a password with at least ${PASSWORD_MIN_CHARACTERS} characters.`); return; }
+    if (password !== confirm) { setError("The two passwords don't match. Check them and try again."); return; }
     setLoading(true);
     try {
       await signup(name, identifier.trim(), password, claimOrderId);
@@ -51,7 +53,11 @@ export default function Signup() {
   }
 
   return (
-    <AuthLayout>
+    <AuthLayout
+      image="https://images.unsplash.com/photo-1441986300917-64674bd600d8?w=1600&auto=format&fit=crop"
+      quote="The standard has changed."
+      subquote="Every brand you want, one cart, zero hassle. Join in seconds."
+    >
       <h1 className="font-display text-3xl mb-2">Create account</h1>
       <p className="text-sm text-cream/60 mb-6">
         {claimOrderId
@@ -81,6 +87,13 @@ export default function Signup() {
               <span className="w-16 text-right text-xs text-cream/60">{LEVEL_LABEL[level]}</span>
             </div>
           }
+        />
+
+        <AuthInput
+          label="Confirm password" id="signup-confirm" name="confirm-password" autoComplete="new-password"
+          type={showPw ? "text" : "password"} value={confirm} onChange={(e) => setConfirm(e.target.value)} placeholder="Type it again" maxLength={72}
+          suffix={<PasswordToggle shown={showPw} onToggle={() => setShowPw((s) => !s)} />}
+          hint={confirm && password !== confirm ? <p className="mt-1.5 text-xs text-red-300">The passwords don't match yet.</p> : null}
         />
 
         {error ? <p role="alert" className="mb-4 rounded-xl border border-red-400/30 bg-red-400/10 px-4 py-3 text-sm text-red-200">{error}</p> : null}

@@ -55,7 +55,11 @@ export default function Login() {
   }
 
   return (
-    <AuthLayout>
+    <AuthLayout
+      image="https://images.unsplash.com/photo-1567401893414-76b7b1e5a7a5?w=1600&auto=format&fit=crop"
+      quote="Everything you need. One address."
+      subquote="Hundreds of brands, one cart, delivered fast, day or night."
+    >
       <h1 className="font-display text-3xl mb-6">Log in</h1>
 
       <GoogleButton onSignedIn={goAfterLogin} />
