@@ -108,8 +108,8 @@ function Rail({ tabs, current }) {
   return (
     <aside className="hidden md:flex sticky top-0 h-screen shrink-0 w-[88px] lg:w-[212px] flex-col gap-2 border-r border-cream/10 bg-mall-900 px-2.5 py-4">
       <Link to="/" aria-label="Azard Stores home" className="mb-3 self-center lg:self-start lg:px-2.5">
-        <span className="lg:hidden w-10 h-10 rounded-xl bg-mall-accent text-mall-900 font-display font-bold text-[22px] flex items-center justify-center">A</span>
-        <span className="hidden lg:block font-display text-[22px] font-bold tracking-tight text-cream">Azard<span className="text-mall-accent">Stores</span></span>
+        <img src="/pics/azard-stores-logo.webp" alt="Azard Stores" width="256" height="171" className="lg:hidden h-12 w-auto object-contain" />
+        <img src="/pics/azard-stores-wordmark.webp" alt="Azard Stores" width="640" height="320" className="hidden lg:block h-14 w-auto object-contain" />
       </Link>
       <nav aria-label="Main" className="flex flex-col gap-1">
         {tabs.map((t) => {
@@ -164,7 +164,9 @@ function TopBar({ tabs, current }) {
   return (
     <header className="sticky top-0 z-40 bg-mall-900 border-b border-cream/10">
       <div className="max-w-6xl mx-auto px-3 md:px-6 pt-2 md:py-2.5 flex items-center gap-2">
-        <Link to="/" aria-label="Azard Stores home" className="md:hidden shrink-0 w-11 h-11 rounded-[13px] bg-mall-accent text-mall-900 font-display font-bold text-2xl flex items-center justify-center">A</Link>
+        <Link to="/" aria-label="Azard Stores home" className="md:hidden shrink-0 flex items-center">
+          <img src="/pics/azard-stores-logo.webp" alt="Azard Stores" width="256" height="171" fetchPriority="high" className="h-11 w-auto object-contain" />
+        </Link>
         <SearchBox className="flex-1 min-w-0 md:max-w-xl" />
         <div className="md:ml-auto shrink-0"><UserSlot /></div>
       </div>
