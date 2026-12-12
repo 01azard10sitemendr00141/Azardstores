@@ -103,24 +103,26 @@ export default function SearchBox({ className = "" }) {
     writeRecent([]);
   }
 
-  const barClass = `h-11 rounded-full text-sm items-center gap-2.5 text-left ${className}`;
+  const barClass = "flex h-11 w-full rounded-full text-sm items-center gap-2.5 text-left";
 
   if (!open) {
     return (
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        aria-label="Search the mall"
-        className={`${barClass} px-4 bg-mall-800/70 text-cream/60 hover:text-cream/80 transition`}
-      >
-        <Search size={18} aria-hidden="true" className="shrink-0" />
-        <span className="truncate">Search the mall</span>
-      </button>
+      <div className={`${className} md:relative`}>
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          aria-label="Search the mall"
+          className={`${barClass} px-4 bg-mall-800/70 text-cream/60 hover:text-cream/80 transition`}
+        >
+          <Search size={18} aria-hidden="true" className="shrink-0" />
+          <span className="truncate">Search the mall</span>
+        </button>
+      </div>
     );
   }
 
   return (
-    <>
+    <div className={`${className} md:relative`}>
       {/* Blurs the page behind; the header and this bar stay where they are. */}
       <div aria-hidden="true" onMouseDown={close} onTouchStart={close} className="fixed inset-0 -z-10 bg-mall-900/30 backdrop-blur-sm" />
 
@@ -148,7 +150,7 @@ export default function SearchBox({ className = "" }) {
         </button>
       </form>
 
-      <div className="absolute left-3 right-3 top-full mt-2 md:left-auto md:right-6 md:w-[28rem] max-h-[60vh] overflow-y-auto rounded-2xl border border-cream/10 bg-mall-800 p-3 shadow-xl">
+      <div className="absolute left-3 right-3 top-full mt-2 md:left-0 md:right-0 max-h-[60vh] overflow-y-auto rounded-2xl border border-cream/10 bg-mall-800 p-3 shadow-xl">
         {!typing ? (
           <>
             {recent.length > 0 ? (
@@ -210,7 +212,7 @@ export default function SearchBox({ className = "" }) {
           </>
         )}
       </div>
-    </>
+    </div>
   );
 }
 

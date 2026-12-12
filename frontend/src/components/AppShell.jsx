@@ -120,7 +120,7 @@ function Rail({ tabs, current }) {
               to={t.to}
               end
               aria-current={on ? "page" : undefined}
-              className={`relative rounded-xl flex items-center justify-center lg:justify-start lg:gap-3 lg:px-3.5 flex-col lg:flex-row gap-1 py-2 lg:py-0 min-h-[58px] lg:min-h-[46px] text-[11px] lg:text-sm font-semibold transition ${on ? "bg-mall-800 text-cream" : "text-cream/60 hover:text-cream"}`}
+              className={`relative rounded-xl flex items-center justify-center lg:justify-start lg:gap-3 lg:px-3.5 flex-col lg:flex-row gap-1 py-2 lg:py-0 min-h-[58px] lg:min-h-[46px] text-[11px] lg:text-sm font-semibold transition ${on ? "text-mall-accent" : "text-cream/60 hover:text-cream"}`}
             >
               <TabIcon name={t.key} badge={t.badge} />
               <span>{t.label}</span>
@@ -165,9 +165,8 @@ function TopBar({ tabs, current }) {
     <header className="sticky top-0 z-40 bg-mall-900 border-b border-cream/10">
       <div className="max-w-6xl mx-auto px-3 md:px-6 pt-2 md:py-2.5 flex items-center gap-2">
         <Link to="/" aria-label="Azard Stores home" className="md:hidden shrink-0 w-11 h-11 rounded-[13px] bg-mall-accent text-mall-900 font-display font-bold text-2xl flex items-center justify-center">A</Link>
-        <div className="hidden md:block flex-1" />
-        <SearchBox className="flex flex-1 min-w-0 md:flex-none md:w-full md:max-w-md" />
-        <UserSlot />
+        <SearchBox className="flex-1 min-w-0 md:max-w-xl" />
+        <div className="md:ml-auto shrink-0"><UserSlot /></div>
       </div>
       <PhoneTabs tabs={tabs} current={current} />
     </header>
