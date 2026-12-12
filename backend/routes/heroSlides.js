@@ -1,6 +1,6 @@
 const express = require("express");
 const HeroSlide = require("../models/HeroSlide");
-const { protect, requireRole } = require("../middleware/auth");
+const { protect, requireRole, requirePermission } = require("../middleware/auth");
 
 const router = express.Router();
 
@@ -78,12 +78,12 @@ router.get("/", async (_req, res, next) => {
   } catch (err) { next(err); }
 });
 
-router.get("/admin/list", protect, requireRole("admin"), async (_req, res, next) => {
+router.get("/admin/list", protect, requirePermission("store"), async (_req, res, next) => {
   try { res.json(await HeroSlide.find().sort({ order: 1, createdAt: 1 }).lean()); }
   catch (err) { next(err); }
 });
 
-router.post("/", protect, requireRole("admin"), async (req, res, next) => {
+router.post("/", protect, requirePermission("store"), async (req, res, next) => {
   try {
     const error = validateSlide(req.body);
     if (error) return res.status(400).json({ message: error });
@@ -93,7 +93,7 @@ router.post("/", protect, requireRole("admin"), async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
-router.put("/:id", protect, requireRole("admin"), async (req, res, next) => {
+router.put("/:id", protect, requirePermission("store"), async (req, res, next) => {
   try {
     const error = validateSlide(req.body);
     if (error) return res.status(400).json({ message: error });
@@ -103,7 +103,7 @@ router.put("/:id", protect, requireRole("admin"), async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
-router.patch("/:id/move", protect, requireRole("admin"), async (req, res, next) => {
+router.patch("/:id/move", protect, requirePermission("store"), async (req, res, next) => {
   try {
     if (!["up", "down"].includes(req.body.direction)) return res.status(400).json({ message: "Choose up or down." });
     const slide = await HeroSlide.findById(req.params.id);
@@ -118,7 +118,7 @@ router.patch("/:id/move", protect, requireRole("admin"), async (req, res, next) 
   } catch (err) { next(err); }
 });
 
-router.delete("/:id", protect, requireRole("admin"), async (req, res, next) => {
+router.delete("/:id", protect, requirePermission("store"), async (req, res, next) => {
   try {
     const slide = await HeroSlide.findByIdAndDelete(req.params.id);
     if (!slide) return res.status(404).json({ message: "Hero slide not found." });

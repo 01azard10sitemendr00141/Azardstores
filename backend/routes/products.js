@@ -7,7 +7,7 @@ const Product = require("../models/Product");
 const Shop = require("../models/Shop");
 const Floor = require("../models/Floor");
 const Brand = require("../models/Brand");
-const { protect, requireRole } = require("../middleware/auth");
+const { protect, requireRole, requirePermission } = require("../middleware/auth");
 const { mapWooCommerceRows, cleanCategory, suggestImportPlacement } = require("../utils/wooCommerceImport");
 const { toCsv } = require("../utils/csvExport");
 const { productStatus, validatePublishable, normalizeProductTaxonomy, assertUniqueProductSkus, isValidProductImageUrl } = require("../utils/productLifecycle");
@@ -359,7 +359,7 @@ router.get("/", async (req, res, next) => {
 
 // Admin catalog includes drafts and archived items. Public catalog routes
 // deliberately remain published-only.
-router.get("/admin/list", protect, requireRole("admin"), async (req, res, next) => {
+router.get("/admin/list", protect, requirePermission("stock"), async (req, res, next) => {
   try {
     const { search, filter } = await buildAdminQuery(req.query);
     const { page: pageNumber, limit: pageSize } = parseListQuery(req.query);
@@ -386,7 +386,7 @@ router.get("/admin/list", protect, requireRole("admin"), async (req, res, next) 
   } catch (err) { next(err); }
 });
 
-router.post("/admin/:id/restock", protect, requireRole("admin"), async (req, res, next) => {
+router.post("/admin/:id/restock", protect, requirePermission("stock"), async (req, res, next) => {
   try {
     if (!req.body || typeof req.body !== "object" || Array.isArray(req.body)) {
       return res.status(400).json({ message: "Enter the restock details." });
@@ -468,7 +468,7 @@ router.post("/admin/:id/restock", protect, requireRole("admin"), async (req, res
   }
 });
 
-router.post("/admin/:id/stock-count", protect, requireRole("admin"), async (req, res, next) => {
+router.post("/admin/:id/stock-count", protect, requirePermission("stock"), async (req, res, next) => {
   try {
     const { shopId, variantId = "", expectedStock, countedStock, operationId, reason } = req.body || {};
     if (!/^[0-9a-f]{24}$/i.test(String(req.params.id)) || !/^[0-9a-f]{24}$/i.test(String(shopId || ""))) {
@@ -572,7 +572,7 @@ router.post("/admin/:id/stock-count", protect, requireRole("admin"), async (req,
   } catch (error) { next(error); }
 });
 
-router.post("/admin/:id/stock-transfer", protect, requireRole("admin"), async (req, res, next) => {
+router.post("/admin/:id/stock-transfer", protect, requirePermission("stock"), async (req, res, next) => {
   try {
     const { fromShopId, toShopId, variantId = "", quantity, transferId, reason } = req.body || {};
     if (!/^[0-9a-f]{24}$/i.test(String(req.params.id))
@@ -721,7 +721,7 @@ router.post("/admin/:id/stock-transfer", protect, requireRole("admin"), async (r
   } catch (error) { next(error); }
 });
 
-router.get("/admin/:id/inventory-history", protect, requireRole("admin"), async (req, res, next) => {
+router.get("/admin/:id/inventory-history", protect, requirePermission("stock"), async (req, res, next) => {
   try {
     const product = await Product.findById(req.params.id)
       .select("name +inventoryHistory")
@@ -743,7 +743,7 @@ router.get("/admin/:id/inventory-history", protect, requireRole("admin"), async 
   } catch (err) { next(err); }
 });
 
-router.post("/admin/sku-suggestion", protect, requireRole("admin"), async (req, res, next) => {
+router.post("/admin/sku-suggestion", protect, requirePermission("stock"), async (req, res, next) => {
   try {
     const name = String(req.body?.name || "").trim();
     if (!name) return res.status(400).json({ message: "Add a product name before generating an SKU." });
@@ -755,7 +755,7 @@ router.post("/admin/sku-suggestion", protect, requireRole("admin"), async (req, 
   }
 });
 
-router.post("/admin/archive-matching", protect, requireRole("admin"), async (req, res, next) => {
+router.post("/admin/archive-matching", protect, requirePermission("stock"), async (req, res, next) => {
   try {
     const expectedCount = req.body?.expectedCount;
     if (!isValidExpectedProductCount(expectedCount)) {
@@ -777,7 +777,7 @@ router.post("/admin/archive-matching", protect, requireRole("admin"), async (req
 });
 
 // GET /api/products/export - admin only. Exports the full active catalog as CSV.
-router.get("/export", protect, requireRole("admin"), async (req, res, next) => {
+router.get("/export", protect, requirePermission("stock"), async (req, res, next) => {
   try {
     const products = await Product.find()
       .populate({ path: "shop", select: "name shopNumber" })
@@ -833,7 +833,7 @@ router.get("/:slug", async (req, res, next) => {
   }
 });
 
-router.post("/", protect, requireRole("admin"), async (req, res, next) => {
+router.post("/", protect, requirePermission("stock"), async (req, res, next) => {
   try {
     const body = req.body || {};
     const createFields = new Set([
@@ -907,7 +907,7 @@ router.post("/", protect, requireRole("admin"), async (req, res, next) => {
   }
 });
 
-router.put("/:id", protect, requireRole("admin"), async (req, res, next) => {
+router.put("/:id", protect, requirePermission("stock"), async (req, res, next) => {
   try {
     const expectedUpdatedAt = new Date(req.body.updatedAt);
     if (!req.body.updatedAt || Number.isNaN(expectedUpdatedAt.getTime())) {
@@ -1112,7 +1112,7 @@ router.put("/:id", protect, requireRole("admin"), async (req, res, next) => {
   }
 });
 
-router.patch("/:id/archive", protect, requireRole("admin"), async (req, res, next) => {
+router.patch("/:id/archive", protect, requirePermission("stock"), async (req, res, next) => {
   try {
     const product = await Product.findByIdAndUpdate(req.params.id, { $set: { status: "archived", isActive: false, archivedAt: new Date() } }, { new: true, runValidators: true });
     if (!product) return res.status(404).json({ message: "Product not found" });
@@ -1120,7 +1120,7 @@ router.patch("/:id/archive", protect, requireRole("admin"), async (req, res, nex
   } catch (err) { next(err); }
 });
 
-router.patch("/:id/restore", protect, requireRole("admin"), async (req, res, next) => {
+router.patch("/:id/restore", protect, requirePermission("stock"), async (req, res, next) => {
   try {
     const product = await Product.findOneAndUpdate({ _id: req.params.id, status: "archived" }, { $set: { status: "draft", isActive: false }, $unset: { archivedAt: 1 } }, { new: true, runValidators: true });
     if (!product) return res.status(404).json({ message: "Archived product not found" });
@@ -1128,7 +1128,7 @@ router.patch("/:id/restore", protect, requireRole("admin"), async (req, res, nex
   } catch (err) { next(err); }
 });
 
-router.delete("/:id", protect, requireRole("admin"), async (req, res, next) => {
+router.delete("/:id", protect, requirePermission("stock"), async (req, res, next) => {
   try {
     const target = await Product.findById(req.params.id).select("status isActive stock variants.stock +inventoryLocations");
     if (!target) return res.status(404).json({ message: "Product not found" });
@@ -1161,7 +1161,7 @@ router.delete("/:id", protect, requireRole("admin"), async (req, res, next) => {
 // without importing anything, and returns the distinct categories found
 // (with row counts) so the admin can map each one to a shop before
 // committing to the actual import.
-router.post("/bulk-import/preview", protect, requireRole("admin"), upload.single("csv"), async (req, res, next) => {
+router.post("/bulk-import/preview", protect, requirePermission("stock"), upload.single("csv"), async (req, res, next) => {
   try {
     if (!req.file) return res.status(400).json({ message: "No CSV file was uploaded" });
     let rows;
@@ -1310,7 +1310,7 @@ router.post("/bulk-import/preview", protect, requireRole("admin"), upload.single
 
 // Import commit accepts an explicit per-row plan from the review screen.
 // Missing stock is never synthesized; products without confirmed stock stay drafts.
-router.post("/bulk-import", protect, requireRole("admin"), upload.single("csv"), async (req, res, next) => {
+router.post("/bulk-import", protect, requirePermission("stock"), upload.single("csv"), async (req, res, next) => {
   try {
     if (!req.file) return res.status(400).json({ message: "No CSV file was uploaded" });
     const previewHash = String(req.body.previewHash || "").trim().toLowerCase();
@@ -1530,7 +1530,7 @@ router.post("/bulk-import", protect, requireRole("admin"), upload.single("csv"),
 // category, subcategory, badge, isFlashSale, isActive, stock). `priceAdjustment`
 // handles price separately since "increase these by 10%" is a different
 // operation from "set these all to KSh 500" — { type: "percent"|"flat"|"set", value }.
-router.patch("/bulk-edit", protect, requireRole("admin"), async (req, res, next) => {
+router.patch("/bulk-edit", protect, requirePermission("stock"), async (req, res, next) => {
   try {
     const { ids, set, priceAdjustment } = req.body;
     if (!Array.isArray(ids) || ids.length === 0) {

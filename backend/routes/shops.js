@@ -2,7 +2,7 @@ const express = require("express");
 const Shop = require("../models/Shop");
 const Floor = require("../models/Floor");
 const Product = require("../models/Product");
-const { protect, requireRole } = require("../middleware/auth");
+const { protect, requireRole, requirePermission } = require("../middleware/auth");
 const { parseListQuery, queryText, escapeRegex } = require("../utils/listQuery");
 
 const router = express.Router();
@@ -49,7 +49,7 @@ router.get("/", async (req, res, next) => {
 // GET /api/shops/admin/list - admin only. Paginated, searchable, and
 // includes inactive shops (the public GET / above deliberately hides
 // those, so admins need their own listing to actually manage them).
-router.get("/admin/list", protect, requireRole("admin"), async (req, res, next) => {
+router.get("/admin/list", protect, requirePermission("store"), async (req, res, next) => {
   try {
     const { search, page, limit } = parseListQuery(req.query);
     const floor = typeof req.query.floor === "string" ? req.query.floor : "";
@@ -85,7 +85,7 @@ router.get("/:slug", async (req, res, next) => {
 });
 
 // POST /api/shops - admin only. shopNumber must be unique within its floor.
-router.post("/", protect, requireRole("admin"), async (req, res, next) => {
+router.post("/", protect, requirePermission("store"), async (req, res, next) => {
   try {
     const body = req.body || {};
     const shopNumber = Number(body.shopNumber);
@@ -111,7 +111,7 @@ router.post("/", protect, requireRole("admin"), async (req, res, next) => {
 });
 
 // PUT /api/shops/:id - admin only
-router.put("/:id", protect, requireRole("admin"), async (req, res, next) => {
+router.put("/:id", protect, requirePermission("store"), async (req, res, next) => {
   try {
     const shop = await Shop.findById(req.params.id);
     if (!shop) return res.status(404).json({ message: "Shop not found" });
@@ -146,7 +146,7 @@ router.put("/:id", protect, requireRole("admin"), async (req, res, next) => {
 });
 
 // DELETE /api/shops/:id - admin only
-router.delete("/:id", protect, requireRole("admin"), async (req, res, next) => {
+router.delete("/:id", protect, requirePermission("store"), async (req, res, next) => {
   try {
     const shop = await Shop.findById(req.params.id);
     if (!shop) return res.status(404).json({ message: "Shop not found" });

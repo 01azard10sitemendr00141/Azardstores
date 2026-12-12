@@ -1,6 +1,6 @@
 const express = require("express");
 const Settings = require("../models/Settings");
-const { protect, requireRole } = require("../middleware/auth");
+const { protect, requireRole, requirePermission } = require("../middleware/auth");
 const { isPaystackConfigured, isPaystackMpesaConfigured } = require("../utils/paystack");
 const { isEmailDeliveryConfigured } = require("../config/verification");
 const { getPublicDeliveryCounties } = require("../utils/publicDeliveryOptions");
@@ -50,7 +50,7 @@ router.get("/", async (req, res, next) => {
 });
 
 // GET /api/settings/admin - admin only, full record
-router.get("/admin", protect, requireRole("admin"), async (req, res, next) => {
+router.get("/admin", protect, requirePermission("settings"), async (req, res, next) => {
   try {
     const settings = await getOrCreateSettings();
     res.json({ ...settings.toObject(), deliveryTowns: deliveryTownOptions(settings) });
@@ -60,7 +60,7 @@ router.get("/admin", protect, requireRole("admin"), async (req, res, next) => {
 });
 
 // PUT /api/settings - admin only
-router.put("/", protect, requireRole("admin"), async (req, res, next) => {
+router.put("/", protect, requirePermission("settings"), async (req, res, next) => {
   try {
     if (!req.body || typeof req.body !== "object" || Array.isArray(req.body)) {
       return res.status(400).json({ message: "Settings must be submitted as an object" });

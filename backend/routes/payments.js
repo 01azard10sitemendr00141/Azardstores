@@ -2,7 +2,7 @@ const express = require("express");
 const Order = require("../models/Order");
 const User = require("../models/User");
 const UnmatchedPayment = require("../models/UnmatchedPayment");
-const { optionalAuth, protect, requireRole } = require("../middleware/auth");
+const { optionalAuth, protect, requireRole, requirePermission } = require("../middleware/auth");
 const { isPaystackConfigured, isPaystackMpesaConfigured, initializeTransaction, initiateMpesaCharge, checkCharge, verifyTransaction, verifyWebhookSignature, isVerifiedPayment, createPaymentCallbackToken, isValidPaymentCallbackToken } = require("../utils/paystack");
 const { sendOrderUpdateEmail } = require("../utils/email");
 const { normalizePhone } = require("../utils/normalizePhone");
@@ -168,7 +168,7 @@ async function issueAdditionalPaymentCredit(orderId, reference, amount) {
   return { order, credit: finalCredit, newlyCredited };
 }
 
-router.get("/unmatched", protect, requireRole("admin"), async (req, res, next) => {
+router.get("/unmatched", protect, requirePermission("orders"), async (req, res, next) => {
   try {
     await UnmatchedPayment.updateMany(
       { status: "processing", updatedAt: { $lt: new Date(Date.now() - 5 * 60 * 1000) } },
@@ -184,7 +184,7 @@ router.get("/unmatched", protect, requireRole("admin"), async (req, res, next) =
   }
 });
 
-router.put("/unmatched/:id/reconcile", protect, requireRole("admin"), async (req, res, next) => {
+router.put("/unmatched/:id/reconcile", protect, requirePermission("orders"), async (req, res, next) => {
   let claimedPaymentId = null;
   try {
     const { orderId } = req.body;
@@ -369,7 +369,7 @@ router.put("/unmatched/:id/reconcile", protect, requireRole("admin"), async (req
   }
 });
 
-router.put("/unmatched/:id/store-balance", protect, requireRole("admin"), async (req, res, next) => {
+router.put("/unmatched/:id/store-balance", protect, requirePermission("balance"), async (req, res, next) => {
   let claimedPaymentId = null;
   try {
     const unmatched = await UnmatchedPayment.findOne({ _id: req.params.id, status: "open" });

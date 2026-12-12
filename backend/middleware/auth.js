@@ -82,10 +82,22 @@ async function protect(req, res, next) {
   }
 }
 
+const { can } = require("../utils/permissions");
+
 // Restricts a route to specific roles, e.g. requireRole("admin")
 function requireRole(...roles) {
   return (req, res, next) => {
     if (!req.user || !roles.includes(req.user.role)) {
+      return res.status(403).json({ message: "You do not have permission to perform this action" });
+    }
+    next();
+  };
+}
+
+// Restricts a route to staff whose level includes this area (see utils/permissions.js).
+function requirePermission(area) {
+  return (req, res, next) => {
+    if (!req.user || !can(req.user, area)) {
       return res.status(403).json({ message: "You do not have permission to perform this action" });
     }
     next();
@@ -108,4 +120,4 @@ async function optionalAuth(req, res, next) {
   }
 }
 
-module.exports = { AUTH_COOKIE, protect, requireRole, optionalAuth, setAuthCookie, clearAuthCookie, getAuthToken, signAuthToken };
+module.exports = { AUTH_COOKIE, protect, requireRole, requirePermission, optionalAuth, setAuthCookie, clearAuthCookie, getAuthToken, signAuthToken };

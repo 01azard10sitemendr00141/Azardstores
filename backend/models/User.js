@@ -34,6 +34,8 @@ const userSchema = new Schema(
     // products can be viewed; this list contains no private product data.
     wishlistSlugs: { type: [String], default: [], select: false },
     role: { type: String, enum: ["admin", "customer"], default: "customer" },
+    // For role "admin" only: owner, manager, orders or stock. Missing = owner (see utils/permissions.js).
+    staffLevel: { type: String, enum: ["owner", "manager", "orders", "stock"], default: undefined },
     accountSetupStage: { type: String, enum: ["complete", "password_required", "email_verification_required"], default: "complete" },
     lastLoginAt: { type: Date, default: null },
     tokenVersion: { type: Number, default: 0, select: false },

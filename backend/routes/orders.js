@@ -8,7 +8,7 @@ const Shop = require("../models/Shop");
 const User = require("../models/User");
 const Settings = require("../models/Settings");
 const StockRequest = require("../models/StockRequest");
-const { protect, requireRole, optionalAuth } = require("../middleware/auth");
+const { protect, requireRole, optionalAuth, requirePermission } = require("../middleware/auth");
 const { sendOrderConfirmationEmail, sendOrderUpdateEmail } = require("../utils/email");
 const { isEmailVerificationLive, isPhoneVerificationLive } = require("../config/verification");
 const { normalizePhone } = require("../utils/normalizePhone");
@@ -636,7 +636,7 @@ router.post(
 
 // GET /api/orders/my - logged-in user's own order history
 // GET /api/orders/export - admin only. Exports all orders as CSV.
-router.get("/export", protect, requireRole("admin"), async (req, res, next) => {
+router.get("/export", protect, requirePermission("orders"), async (req, res, next) => {
   try {
     const orders = await Order.find().populate("user", "name email").sort({ createdAt: -1 });
 
@@ -675,7 +675,7 @@ router.get("/export", protect, requireRole("admin"), async (req, res, next) => {
   }
 });
 
-router.get("/review", protect, requireRole("admin"), async (req, res, next) => {
+router.get("/review", protect, requirePermission("orders"), async (req, res, next) => {
   try {
     const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     const validPhone = /^(?:254|0)?[17]\d{8}$/;
@@ -800,7 +800,7 @@ router.get("/:id/track", orderLookupLimiter, async (req, res, next) => {
 });
 
 // GET /api/orders - admin only, all orders
-router.get("/", protect, requireRole("admin"), async (req, res, next) => {
+router.get("/", protect, requirePermission("orders"), async (req, res, next) => {
   try {
     const { status: rawStatus } = req.query;
     const { search, page, limit } = parseListQuery(req.query);
@@ -839,7 +839,7 @@ router.get("/", protect, requireRole("admin"), async (req, res, next) => {
 router.put(
   "/:id/customer-details",
   protect,
-  requireRole("admin"),
+  requirePermission("orders"),
   [
     body("name").isString().trim().isLength({ min: 2, max: 100 }).custom(hasValidPersonName).withMessage("Enter a customer name"),
     body("email").isEmail().withMessage("Enter a valid email address"),
@@ -885,7 +885,7 @@ router.put(
 router.put(
   "/:id/destination",
   protect,
-  requireRole("admin"),
+  requirePermission("orders"),
   [
     body("address").isString().trim().isLength({ min: 8, max: 1000 }).withMessage("Enter a complete delivery address"),
     body("county").isString().trim().isLength({ min: 2, max: 100 }).withMessage("Enter the destination county"),
@@ -922,7 +922,7 @@ router.put(
 // PUT /api/orders/:id/payment-status - admin only. Used to record cash
 // collected for a COD order or to correct an unpaid/failed state. Online
 // payments can only be confirmed by the provider.
-router.put("/:id/payment-status", protect, requireRole("admin"), async (req, res, next) => {
+router.put("/:id/payment-status", protect, requirePermission("orders"), async (req, res, next) => {
   try {
     if (!isRequestObject(req.body)) return res.status(400).json({ message: "Payment status must be submitted as an object" });
     const { paymentStatus } = req.body;
@@ -986,7 +986,7 @@ router.put("/:id/payment-status", protect, requireRole("admin"), async (req, res
   }
 });
 
-router.put("/:id/additional-payment-refunds/:reference", protect, requireRole("admin"), async (req, res, next) => {
+router.put("/:id/additional-payment-refunds/:reference", protect, requirePermission("orders"), async (req, res, next) => {
   try {
     if (!isRequestObject(req.body)) return res.status(400).json({ message: "Invalid refund details" });
     const refundReference = typeof req.body.refundReference === "string" ? req.body.refundReference.trim() : "";
@@ -1025,7 +1025,7 @@ router.put("/:id/additional-payment-refunds/:reference", protect, requireRole("a
 });
 
 // PUT /api/orders/:id/status - admin only
-router.post("/:id/loading-items", protect, requireRole("admin"), async (req, res, next) => {
+router.post("/:id/loading-items", protect, requirePermission("orders"), async (req, res, next) => {
   try {
     if (!isRequestObject(req.body)) return res.status(400).json({ message: "Invalid loading confirmation." });
     const itemIndex = Number(req.body.itemIndex);
@@ -1093,7 +1093,7 @@ router.post("/:id/loading-items", protect, requireRole("admin"), async (req, res
   } catch (error) { next(error); }
 });
 
-router.put("/:id/status", protect, requireRole("admin"), async (req, res, next) => {
+router.put("/:id/status", protect, requirePermission("orders"), async (req, res, next) => {
   try {
     if (!isRequestObject(req.body)) return res.status(400).json({ message: "Invalid order update" });
     const textLimits = { cancellationReason: 500, parcelReference: 200, collectionBranch: 200, deliveryRecipient: 120, deliveryNote: 500, unavailabilityReason: 500 };
@@ -1504,7 +1504,7 @@ router.post("/:id/availability-resolution", customerOrderActionLimiter, optional
 // Admin records the agreed follow-up after contacting the customer. Paid
 // replacement or Store Balance outcomes recover the idempotent balance credit;
 // this route never changes the unavailable order's items or amount.
-router.put("/:id/availability-resolution", protect, requireRole("admin"), async (req, res, next) => {
+router.put("/:id/availability-resolution", protect, requirePermission("orders"), async (req, res, next) => {
   try {
     const { outcome, customerMessage } = req.body;
     if (!["replacement_arranged", "store_credit_arranged", "store_balance_issued"].includes(outcome)) {
@@ -1562,7 +1562,7 @@ router.put("/:id/availability-resolution", protect, requireRole("admin"), async 
 
 // Admin creates a fresh, unpaid order after agreeing a replacement with the
 // customer. Prices and delivery charges are recalculated from trusted records.
-router.post("/:id/replacement-order", protect, requireRole("admin"), async (req, res, next) => {
+router.post("/:id/replacement-order", protect, requirePermission("orders"), async (req, res, next) => {
   try {
     const original = await Order.findById(req.params.id);
     if (!original) return res.status(404).json({ message: "Original order not found" });
@@ -1890,7 +1890,7 @@ router.post("/:id/cancel-request", customerOrderActionLimiter, optionalAuth, asy
   } catch (err) { next(err); }
 });
 
-router.put("/:id/cancellation-requests/:requestId", protect, requireRole("admin"), async (req, res, next) => {
+router.put("/:id/cancellation-requests/:requestId", protect, requirePermission("orders"), async (req, res, next) => {
   try {
     const { status, decisionNote = "" } = req.body;
     if (!["approved", "rejected"].includes(status)) return res.status(400).json({ message: "Choose approved or rejected" });
@@ -2005,7 +2005,7 @@ router.post("/:id/delivery-issues", customerOrderActionLimiter, optionalAuth, as
   } catch (err) { next(err); }
 });
 
-router.put("/:id/delivery-issues/:issueId", protect, requireRole("admin"), async (req, res, next) => {
+router.put("/:id/delivery-issues/:issueId", protect, requirePermission("orders"), async (req, res, next) => {
   try {
     const { status, response = "" } = req.body;
     if (!["investigating", "resolved"].includes(status)) return res.status(400).json({ message: "Choose investigating or resolved" });
@@ -2167,7 +2167,7 @@ router.post("/:id/returns", customerOrderActionLimiter, optionalAuth, async (req
   } catch (err) { next(err); }
 });
 
-router.put("/:id/returns/:requestId", protect, requireRole("admin"), async (req, res, next) => {
+router.put("/:id/returns/:requestId", protect, requirePermission("orders"), async (req, res, next) => {
   try {
     const { status, decisionNote = "" } = req.body;
     if (!["approved", "rejected", "completed"].includes(status)) return res.status(400).json({ message: "Choose approved, rejected, or completed" });

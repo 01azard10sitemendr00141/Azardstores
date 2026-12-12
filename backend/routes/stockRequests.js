@@ -6,7 +6,7 @@ const Order = require("../models/Order");
 const Product = require("../models/Product");
 const Supplier = require("../models/Supplier");
 const User = require("../models/User");
-const { protect, requireRole, optionalAuth, setAuthCookie, signAuthToken } = require("../middleware/auth");
+const { protect, requireRole, optionalAuth, setAuthCookie, signAuthToken, requirePermission } = require("../middleware/auth");
 const { parseListQuery, escapeRegex, queryText } = require("../utils/listQuery");
 const { normalizePhone } = require("../utils/normalizePhone");
 const { quoteExpiryFrom, validateSetAsideQuantity, canExtendQuote, stockRequestCanCancel, stockRequestBelongsToUser, expireLinkedStockOrder } = require("../utils/stockRequest");
@@ -19,7 +19,7 @@ function isQuotedAndActive(request, now = new Date()) {
   return request.status === "quoted" && request.quoteExpiresAt && request.quoteExpiresAt > now;
 }
 
-router.get("/admin", protect, requireRole("admin"), async (req, res, next) => {
+router.get("/admin", protect, requirePermission("orders"), async (req, res, next) => {
   try {
     const { page, limit, search } = parseListQuery(req.query);
     const filter = {};
@@ -295,7 +295,7 @@ router.post("/:id/cancel", optionalAuth, async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
-router.post("/:id/confirm-item", protect, requireRole("admin"), async (req, res, next) => {
+router.post("/:id/confirm-item", protect, requirePermission("orders"), async (req, res, next) => {
   try {
     if (!mongoose.Types.ObjectId.isValid(req.params.id)) return res.status(400).json({ message: "Invalid stock request ID." });
     const itemId = String(req.body?.itemId || "");
@@ -363,7 +363,7 @@ router.post("/:id/confirm-item", protect, requireRole("admin"), async (req, res,
   } catch (error) { next(error); }
 });
 
-router.post("/:id/issue-quote", protect, requireRole("admin"), async (req, res, next) => {
+router.post("/:id/issue-quote", protect, requirePermission("orders"), async (req, res, next) => {
   try {
     const request = await StockRequest.findById(req.params.id);
     if (!request) return res.status(404).json({ message: "Stock request not found." });
@@ -391,7 +391,7 @@ router.post("/:id/issue-quote", protect, requireRole("admin"), async (req, res, 
   } catch (error) { next(error); }
 });
 
-router.post("/:id/extend", protect, requireRole("admin"), async (req, res, next) => {
+router.post("/:id/extend", protect, requirePermission("orders"), async (req, res, next) => {
   try {
     const request = await StockRequest.findById(req.params.id);
     if (!request) return res.status(404).json({ message: "Stock request not found." });
@@ -406,7 +406,7 @@ router.post("/:id/extend", protect, requireRole("admin"), async (req, res, next)
   } catch (error) { next(error); }
 });
 
-router.post("/:id/expire", protect, requireRole("admin"), async (req, res, next) => {
+router.post("/:id/expire", protect, requirePermission("orders"), async (req, res, next) => {
   try {
     const request = await StockRequest.findById(req.params.id);
     if (!request) return res.status(404).json({ message: "Stock request not found." });
@@ -420,7 +420,7 @@ router.post("/:id/expire", protect, requireRole("admin"), async (req, res, next)
   } catch (error) { next(error); }
 });
 
-router.post("/:id/release", protect, requireRole("admin"), async (req, res, next) => {
+router.post("/:id/release", protect, requirePermission("orders"), async (req, res, next) => {
   try {
     const request = await StockRequest.findById(req.params.id);
     if (!request) return res.status(404).json({ message: "Stock request not found." });

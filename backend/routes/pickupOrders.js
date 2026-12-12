@@ -5,7 +5,7 @@ const express = require("express");
 const { customerOrderActionLimiter: actionLimiter } = require("../middleware/rateLimits");
 const Order = require("../models/Order");
 const User = require("../models/User");
-const { protect, requireRole, optionalAuth } = require("../middleware/auth");
+const { protect, requireRole, optionalAuth, requirePermission } = require("../middleware/auth");
 const { customerOrderView } = require("../utils/customerOrderView");
 const { emitOrderEvent } = require("../utils/orderRealtime");
 const { sendOrderUpdateEmail } = require("../utils/email");
@@ -57,7 +57,7 @@ router.post("/:id/pickup/extension-request", actionLimiter, optionalAuth, async 
 });
 
 // ---- Admin: approve or decline the extension ----
-router.put("/:id/pickup/extension", protect, requireRole("admin"), async (req, res, next) => {
+router.put("/:id/pickup/extension", protect, requirePermission("orders"), async (req, res, next) => {
   try {
     const decision = req.body?.decision;
     const note = typeof req.body?.note === "string" ? req.body.note.trim().slice(0, 500) : "";
@@ -89,7 +89,7 @@ router.put("/:id/pickup/extension", protect, requireRole("admin"), async (req, r
 });
 
 // ---- Admin: record the balance paid at the pickup zone ----
-router.post("/:id/pickup/record-balance", protect, requireRole("admin"), async (req, res, next) => {
+router.post("/:id/pickup/record-balance", protect, requirePermission("orders"), async (req, res, next) => {
   try {
     const method = req.body?.method;
     if (!["cash", "mpesa"].includes(method)) return res.status(400).json({ message: "Choose cash or M-Pesa" });
@@ -117,7 +117,7 @@ router.post("/:id/pickup/record-balance", protect, requireRole("admin"), async (
 });
 
 // ---- Admin: release an overdue order back on sale; paid value -> Store Balance ----
-router.post("/:id/pickup/release", protect, requireRole("admin"), async (req, res, next) => {
+router.post("/:id/pickup/release", protect, requirePermission("orders"), async (req, res, next) => {
   try {
     const order = await Order.findById(req.params.id);
     if (!order || !isPickup(order)) return res.status(404).json({ message: "Order not found" });

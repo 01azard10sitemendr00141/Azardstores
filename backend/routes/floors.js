@@ -1,7 +1,7 @@
 const express = require("express");
 const Floor = require("../models/Floor");
 const Shop = require("../models/Shop");
-const { protect, requireRole } = require("../middleware/auth");
+const { protect, requireRole, requirePermission } = require("../middleware/auth");
 const { parseListQuery, escapeRegex } = require("../utils/listQuery");
 
 const router = express.Router();
@@ -18,7 +18,7 @@ router.get("/", async (req, res, next) => {
 
 // GET /api/floors/admin/list - admin only. Includes inactive floors (the
 // public GET / above hides those) and supports search by name.
-router.get("/admin/list", protect, requireRole("admin"), async (req, res, next) => {
+router.get("/admin/list", protect, requirePermission("store"), async (req, res, next) => {
   try {
     const { search } = parseListQuery(req.query);
     const filter = {};
@@ -47,7 +47,7 @@ router.get("/:slug", async (req, res, next) => {
 });
 
 // POST /api/floors - admin only
-router.post("/", protect, requireRole("admin"), async (req, res, next) => {
+router.post("/", protect, requirePermission("store"), async (req, res, next) => {
   try {
     const floorNumber = Number(req.body?.floorNumber);
     if (!Number.isInteger(floorNumber) || floorNumber < 1) return res.status(400).json({ message: "Floor number must be a positive whole number." });
@@ -60,7 +60,7 @@ router.post("/", protect, requireRole("admin"), async (req, res, next) => {
 });
 
 // PUT /api/floors/:id - admin only
-router.put("/:id", protect, requireRole("admin"), async (req, res, next) => {
+router.put("/:id", protect, requirePermission("store"), async (req, res, next) => {
   try {
     if (req.body?.floorNumber !== undefined) {
       const floorNumber = Number(req.body.floorNumber);
@@ -79,7 +79,7 @@ router.put("/:id", protect, requireRole("admin"), async (req, res, next) => {
 });
 
 // DELETE /api/floors/:id - admin only
-router.delete("/:id", protect, requireRole("admin"), async (req, res, next) => {
+router.delete("/:id", protect, requirePermission("store"), async (req, res, next) => {
   try {
     const floor = await Floor.findById(req.params.id);
     if (!floor) return res.status(404).json({ message: "Floor not found" });

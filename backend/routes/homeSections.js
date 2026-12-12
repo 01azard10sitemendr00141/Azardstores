@@ -4,7 +4,7 @@ const HomeSection = require("../models/HomeSection");
 const Badge = require("../models/Badge");
 const Shop = require("../models/Shop");
 const Category = require("../models/Category");
-const { protect, requireRole } = require("../middleware/auth");
+const { protect, requireRole, requirePermission } = require("../middleware/auth");
 
 const router = express.Router();
 const SECTION_TYPES = new Set(["badge", "featured-shop", "featured-category"]);
@@ -58,7 +58,7 @@ async function validateReference(type, badge, shop, category) {
 }
 
 // POST /api/home-sections - admin only.
-router.post("/", protect, requireRole("admin"), async (req, res, next) => {
+router.post("/", protect, requirePermission("store"), async (req, res, next) => {
   try {
     const body = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body : {};
     const { type, badge, shop, category, heading, tag } = body;
@@ -87,7 +87,7 @@ router.post("/", protect, requireRole("admin"), async (req, res, next) => {
 // PUT /api/home-sections/:id - admin only. Every field is freely editable —
 // unlike Badge.slug, nothing else references a HomeSection by id, so
 // changing what it points to carries no orphaning risk.
-router.put("/:id", protect, requireRole("admin"), async (req, res, next) => {
+router.put("/:id", protect, requirePermission("store"), async (req, res, next) => {
   try {
     const body = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body : {};
     const section = await HomeSection.findById(req.params.id);
@@ -132,7 +132,7 @@ router.put("/:id", protect, requireRole("admin"), async (req, res, next) => {
 
 // PATCH /api/home-sections/:id/move - admin only. Swaps this section's
 // order with its immediate neighbor — same reordering pattern as badges.
-router.patch("/:id/move", protect, requireRole("admin"), async (req, res, next) => {
+router.patch("/:id/move", protect, requirePermission("store"), async (req, res, next) => {
   try {
     const body = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body : {};
     const { direction } = body;
@@ -159,7 +159,7 @@ router.patch("/:id/move", protect, requireRole("admin"), async (req, res, next) 
 });
 
 // DELETE /api/home-sections/:id - admin only.
-router.delete("/:id", protect, requireRole("admin"), async (req, res, next) => {
+router.delete("/:id", protect, requirePermission("store"), async (req, res, next) => {
   try {
     const section = await HomeSection.findById(req.params.id);
     if (!section) return res.status(404).json({ message: "Section not found" });

@@ -1,4 +1,5 @@
 const express = require("express");
+const mongoose = require("mongoose");
 const crypto = require("crypto");
 const { body, validationResult } = require("express-validator");
 const { parseListQuery, escapeRegex } = require("../utils/listQuery");
@@ -7,9 +8,11 @@ const bcrypt = require("bcryptjs");
 const User = require("../models/User");
 const Order = require("../models/Order");
 const StoreBalanceTransaction = require("../models/StoreBalanceTransaction");
-const { protect, requireRole, setAuthCookie, clearAuthCookie, signAuthToken } = require("../middleware/auth");
+const AdminAuditLog = require("../models/AdminAuditLog");
+const { protect, requireRole, setAuthCookie, clearAuthCookie, signAuthToken, requirePermission } = require("../middleware/auth");
 const { sendPasswordResetEmail, sendVerificationEmail, sendCheckoutEmailCode } = require("../utils/email");
 const { normalizePhone } = require("../utils/normalizePhone");
+const { levelOf, permissionsOf } = require("../utils/permissions");
 const { parseIdentifier, isKenyanMobile, EMAIL_PATTERN } = require("../utils/identifier");
 const { getVerificationCapabilities, isEmailVerificationLive } = require("../config/verification");
 const { claimPendingGuestBalance } = require("../utils/storeBalance");
@@ -34,6 +37,8 @@ function sanitizeUser(user) {
     storeBalance: Number(user.storeBalance || 0),
     savedDeliveryAddress: user.savedDeliveryAddress || { county: "", town: "", address: "", routeId: "" },
     role: user.role,
+    staffLevel: levelOf(user),
+    permissions: permissionsOf(user),
     accountSetupStage: user.accountSetupStage || "complete",
     isEmailVerified: user.isEmailVerified,
     isPhoneVerified: user.isPhoneVerified,
@@ -358,7 +363,7 @@ router.get("/store-balance", protect, async (req, res, next) => {
 });
 
 // GET /api/auth/admin/users - admin only. Paginated, searchable customer list.
-router.get("/admin/users", protect, requireRole("admin"), async (req, res, next) => {
+router.get("/admin/users", protect, requirePermission("customers"), async (req, res, next) => {
   try {
     const { search, page, limit } = parseListQuery(req.query);
     const filter = {};
@@ -389,7 +394,44 @@ router.get("/admin/users", protect, requireRole("admin"), async (req, res, next)
 // GET /api/auth/admin/users/:id - admin only. One customer's profile plus
 // their order history, so support/admin work doesn't require cross-
 // referencing the Orders list by hand.
-router.get("/admin/users/:id", protect, requireRole("admin"), async (req, res, next) => {
+// POST /api/auth/admin/users/:id/store-balance - Owner and Manager only.
+// Body: { type: "add" | "deduct", amount, reason }. The reason is required;
+// who, why and how much are recorded on the customer's activity and the audit log.
+router.post("/admin/users/:id/store-balance", protect, requirePermission("balance"), async (req, res, next) => {
+  try {
+    const type = req.body?.type;
+    const amount = Math.round(Number(req.body?.amount) * 100) / 100;
+    const reason = typeof req.body?.reason === "string" ? req.body.reason.trim() : "";
+    if (!["add", "deduct"].includes(type)) return res.status(400).json({ message: "Choose add or deduct" });
+    if (!Number.isFinite(amount) || amount <= 0 || amount > 1_000_000) return res.status(400).json({ message: "Enter an amount between KSh 0.01 and KSh 1,000,000" });
+    if (reason.length < 8 || reason.length > 500) return res.status(400).json({ message: "Enter the reason for this change (8 to 500 characters)" });
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ message: "Customer not found" });
+    const customer = await User.findOne({ _id: req.params.id, role: "customer" }).select("_id");
+    if (!customer) return res.status(404).json({ message: "Customer not found" });
+
+    const updated = await User.findOneAndUpdate(
+      type === "deduct" ? { _id: customer._id, storeBalance: { $gte: amount } } : { _id: customer._id },
+      { $inc: { storeBalance: type === "add" ? amount : -amount } },
+      { new: true }
+    );
+    if (!updated) return res.status(409).json({ message: "The customer's Store Balance is lower than that amount" });
+    await StoreBalanceTransaction.create({
+      user: customer._id,
+      type: type === "add" ? "admin_credit" : "admin_deduct",
+      amount,
+      balanceAfter: Number(updated.storeBalance || 0),
+      reference: `admin:${crypto.randomUUID()}`,
+      description: type === "add" ? "Added by Azard Stores" : "Deducted by Azard Stores",
+      actor: req.user._id,
+      reason,
+    });
+    await AdminAuditLog.create({ actor: req.user._id, action: type === "add" ? "store_balance_added" : "store_balance_deducted", target: customer._id, reason, detail: { amount, balanceAfter: Number(updated.storeBalance || 0) } });
+    emitStoreBalanceUpdated(req.app.get("io"), customer._id);
+    res.json({ storeBalance: Number(updated.storeBalance || 0) });
+  } catch (err) { next(err); }
+});
+
+router.get("/admin/users/:id", protect, requirePermission("customers"), async (req, res, next) => {
   try {
     const user = await User.findById(req.params.id);
     if (!user) return res.status(404).json({ message: "User not found" });
