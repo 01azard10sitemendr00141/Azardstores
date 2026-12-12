@@ -8,33 +8,39 @@ import { useAuth } from "../context/AuthContext";
 const NAV_GROUPS = [
   { label: "Workspace", links: [
     { to: "/admin", label: "Overview", icon: LayoutDashboard, end: true },
-    { to: "/admin/analytics", label: "Analytics", icon: BarChart3 },
+    { perm: "analytics", to: "/admin/analytics", label: "Analytics", icon: BarChart3 },
   ] },
   { label: "Storefront", links: [
-    { to: "/admin/homepage", label: "Homepage Studio", icon: Home },
-    { to: "/admin/floors", label: "Floors", icon: Layers },
-    { to: "/admin/shops", label: "Shops", icon: Store },
-    { to: "/admin/categories", label: "Categories", icon: Tag },
-    { to: "/admin/brands", label: "Brands", icon: Award },
-    { to: "/admin/badges", label: "Badges", icon: Sparkles },
+    { perm: "store", to: "/admin/homepage", label: "Homepage Studio", icon: Home },
+    { perm: "store", to: "/admin/floors", label: "Floors", icon: Layers },
+    { perm: "store", to: "/admin/shops", label: "Shops", icon: Store },
+    { perm: "store", to: "/admin/categories", label: "Categories", icon: Tag },
+    { perm: "store", to: "/admin/brands", label: "Brands", icon: Award },
+    { perm: "store", to: "/admin/badges", label: "Badges", icon: Sparkles },
   ] },
   { label: "Operations", links: [
-    { to: "/admin/products", label: "Products", icon: Package },
-    { to: "/admin/stock-operations", label: "Stock Operations", icon: ArrowRightLeft },
-    { to: "/admin/orders", label: "Orders", icon: ShoppingBag },
-    { to: "/admin/purchase-orders", label: "Purchase Orders", icon: ClipboardList },
-    { to: "/admin/stock-requests", label: "Stock Requests", icon: Warehouse },
-    { to: "/admin/suppliers", label: "Suppliers", icon: Store },
-    { to: "/admin/delivery", label: "Delivery", icon: Truck },
-    { to: "/admin/customers", label: "Customers", icon: Users },
+    { perm: "stock", to: "/admin/products", label: "Products", icon: Package },
+    { perm: "stock", to: "/admin/stock-operations", label: "Stock Operations", icon: ArrowRightLeft },
+    { perm: "orders", to: "/admin/orders", label: "Orders", icon: ShoppingBag },
+    { perm: "stock", to: "/admin/purchase-orders", label: "Purchase Orders", icon: ClipboardList },
+    { perm: "orders", to: "/admin/stock-requests", label: "Stock Requests", icon: Warehouse },
+    { perm: "stock", to: "/admin/suppliers", label: "Suppliers", icon: Store },
+    { perm: "orders", to: "/admin/delivery", label: "Delivery", icon: Truck },
+    { perm: "customers", to: "/admin/customers", label: "Customers", icon: Users },
   ] },
   { label: "Configuration", links: [
-    { to: "/admin/settings", label: "Settings", icon: Settings },
+    { perm: "settings", to: "/admin/settings", label: "Settings", icon: Settings },
+    { perm: "staff", to: "/admin/staff", label: "Staff", icon: Users },
   ] },
 ];
 
 export default function AdminLayout() {
   const { user, logout } = useAuth();
+  // Each staff level only sees the areas it may use (the server enforces this too).
+  const permissions = user?.permissions || [];
+  const visibleGroups = NAV_GROUPS
+    .map((group) => ({ ...group, links: group.links.filter((link) => !link.perm || permissions.includes(link.perm)) }))
+    .filter((group) => group.links.length > 0);
   const navigate = useNavigate();
   const location = useLocation();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -81,7 +87,7 @@ export default function AdminLayout() {
 
         {/* Nav */}
         <nav aria-label="Admin navigation" className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-0.5 pb-4 pr-1">
-          {NAV_GROUPS.map((group) => (
+          {visibleGroups.map((group) => (
             <section key={group.label} aria-labelledby={`desktop-nav-${group.label}`}>
               <p id={`desktop-nav-${group.label}`} className="mb-2 px-3 font-mono-tag text-[9px] uppercase tracking-[0.18em] text-cream/45">{group.label}</p>
               <div className="space-y-1">
@@ -159,7 +165,7 @@ export default function AdminLayout() {
         {mobileNavOpen && (
           <div id="mobile-admin-navigation" className="mt-3 max-h-[calc(100dvh-4.5rem)] overflow-y-auto overscroll-contain border-t border-cream/10 pt-3">
             <nav aria-label="Admin navigation" className="space-y-3">
-              {NAV_GROUPS.map((group) => (
+              {visibleGroups.map((group) => (
                 <section key={group.label} aria-labelledby={`mobile-nav-${group.label}`}>
                   <p id={`mobile-nav-${group.label}`} className="mb-1.5 px-1 font-mono-tag text-[9px] uppercase tracking-[0.16em] text-cream/45">{group.label}</p>
                   <div className="grid grid-cols-2 gap-1.5">

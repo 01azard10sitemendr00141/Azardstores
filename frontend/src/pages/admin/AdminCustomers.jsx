@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import api from "../../api/client";
 import AdminPagination from "../../components/AdminPagination";
 import AdminLoadError from "../../components/AdminLoadError";
+import StoreBalanceAdjust from "../../components/admin/StoreBalanceAdjust";
 
 // ─── Customer detail view — profile + order history ────────────────────────
 function CustomerDetail({ userId, onBack }) {
@@ -77,6 +78,8 @@ function CustomerDetail({ userId, onBack }) {
           </div>
         </div>
       </div>
+
+      <StoreBalanceAdjust customerId={user.id} balance={user.storeBalance} onChanged={(storeBalance) => setData((prev) => ({ ...prev, user: { ...prev.user, storeBalance } }))} />
 
       <p className="font-mono-tag text-[10px] uppercase text-mall-orange tracking-widest mb-3">Order History</p>
       {orders.length === 0 ? (
