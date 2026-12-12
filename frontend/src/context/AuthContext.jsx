@@ -192,6 +192,19 @@ export function AuthProvider({ children }) {
     return res.data.user;
   }
 
+  // "Continue with Google": credential is the ID token from Google's button.
+  async function loginWithGoogle(credential) {
+    const guestWishlist = user ? [] : getWishlist();
+    const res = await api.post("/auth/google", { credential });
+    if (user) clearLocalWishlistWithoutSync();
+    setSessionToken(res.data.token);
+    activeWishlistUserId.current = String(res.data.user._id || res.data.user.id);
+    setUser(res.data.user);
+    pendingWishlistImport.current = { userId: activeWishlistUserId.current, slugs: guestWishlist };
+    setAuthError("");
+    return res.data.user;
+  }
+
   // identifier is a phone number or an email.
   async function signup(name, identifier, password, claimOrderId) {
     const guestWishlist = user ? [] : getWishlist();
@@ -233,7 +246,7 @@ export function AuthProvider({ children }) {
   }
 
   return (
-    <AuthContext.Provider value={{ user, loading, authError, retryAuth: loadCurrentUser, login, signup, logout, refreshUser, updateCurrentUser, updateSessionToken, wishlistSlugs, wishlistLoading, wishlistError, retryWishlist: retryAccountWishlist }}>
+    <AuthContext.Provider value={{ user, loading, authError, retryAuth: loadCurrentUser, login, loginWithGoogle, signup, logout, refreshUser, updateCurrentUser, updateSessionToken, wishlistSlugs, wishlistLoading, wishlistError, retryWishlist: retryAccountWishlist }}>
       {children}
     </AuthContext.Provider>
   );

@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
 import { Eye, EyeOff, ArrowRight, ShoppingBag } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import AuthLayout from "../components/AuthLayout";
 import AuthInput from "../components/AuthInput";
+import GoogleButton from "../components/GoogleButton";
 import { isValidPassword } from "../utils/passwordPolicy";
 
 export default function Signup() {
@@ -11,6 +12,7 @@ export default function Signup() {
   const navigate = useNavigate();
   const { state } = useLocation();
   const claimOrderId = state?.claimOrderId || null;
+  const goToAccount = useCallback((user) => navigate(user?.role === "admin" ? "/admin" : "/dashboard"), [navigate]);
   const [name, setName] = useState(state?.prefillName || "");
   const [identifier, setIdentifier] = useState(state?.prefillEmail || "");
   const [password, setPassword] = useState("");
@@ -47,6 +49,8 @@ export default function Signup() {
           ? "Use the email address from your order. We'll link guest orders only after you verify that email address."
           : "Ordered as a guest before? Verify the email address used at checkout to add those orders to your account."}
       </p>
+
+      <GoogleButton onSignedIn={goToAccount} />
 
       <form onSubmit={handleSignup}>
         <AuthInput label="Full Name" id="signup-name" name="name" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" />

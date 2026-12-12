@@ -1,6 +1,7 @@
 const express = require("express");
 const mongoose = require("mongoose");
 const crypto = require("crypto");
+const axios = require("axios");
 const { body, validationResult } = require("express-validator");
 const { parseListQuery, escapeRegex } = require("../utils/listQuery");
 const rateLimit = require("express-rate-limit");
@@ -222,6 +223,55 @@ router.post(
     }
   }
 );
+
+// POST /api/auth/google - "Continue with Google". Body { credential } is the
+// ID token Google gave the browser. We ask Google to check it, then require
+// that it was issued for our app and the email is verified. Staff accounts must
+// use their password, so a Google account can never open the admin side.
+router.post("/google", authLimiter, async (req, res, next) => {
+  try {
+    const clientId = process.env.GOOGLE_CLIENT_ID;
+    if (!clientId) return res.status(503).json({ message: "Google sign-in isn't available yet. Use your phone or email." });
+    const credential = typeof req.body?.credential === "string" ? req.body.credential : "";
+    if (!credential || credential.length > 4096) return res.status(400).json({ message: "Google sign-in failed. Please try again." });
+
+    let claims;
+    try {
+      const verified = await axios.get("https://oauth2.googleapis.com/tokeninfo", { params: { id_token: credential }, timeout: 8000 });
+      claims = verified.data;
+    } catch {
+      return res.status(401).json({ message: "Google sign-in failed. Please try again." });
+    }
+    const issuerOk = ["https://accounts.google.com", "accounts.google.com"].includes(claims.iss);
+    const email = String(claims.email || "").trim().toLowerCase();
+    if (claims.aud !== clientId || !issuerOk || String(claims.email_verified) !== "true" || !EMAIL_PATTERN.test(email) || Number(claims.exp) * 1000 < Date.now()) {
+      return res.status(401).json({ message: "Google sign-in failed. Please try again." });
+    }
+
+    let user = await User.findOne({ email: exactEmailRegex(email) }).select("+tokenVersion");
+    if (user?.role === "admin") return res.status(403).json({ message: "Staff accounts sign in with their password." });
+    if (user && user.accountSetupStage && user.accountSetupStage !== "complete") {
+      return res.status(403).json({ message: "Finish setting up this account from the order page before signing in." });
+    }
+    if (!user) {
+      const name = String(claims.name || email.split("@")[0]).trim().slice(0, 100) || "Customer";
+      // Google accounts get an unusable random password; they can set one with "Forgot password".
+      user = await User.create({ name, email, password: `${crypto.randomBytes(24).toString("base64url")}aA1!`, isEmailVerified: true });
+      user = await User.findById(user._id).select("+tokenVersion");
+    } else if (!user.isEmailVerified) {
+      user.isEmailVerified = true; // Google has just proved they own this email
+    }
+    user.lastLoginAt = new Date();
+    await user.save();
+    const token = signAuthToken(user);
+    setAuthCookie(res, token);
+    res.json({ token, user: sanitizeUser(user) });
+    linkVerifiedGuestOrders(user, req.app.get("io")).catch((err) => console.error("Post-login reconciliation failed:", err.message));
+  } catch (err) {
+    if (err?.code === 11000) return res.status(409).json({ message: "Please try again." });
+    next(err);
+  }
+});
 
 // POST /api/auth/add-email - signed-in customers who joined with a phone
 // number add an email here. A verification link goes to it; the email must be

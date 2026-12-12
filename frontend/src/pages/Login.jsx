@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Eye, EyeOff, ArrowRight, ShoppingBag } from "lucide-react";
 import axios from "axios";
 import { useAuth } from "../context/AuthContext";
 import AuthLayout from "../components/AuthLayout";
 import AuthInput from "../components/AuthInput";
+import GoogleButton from "../components/GoogleButton";
 
 export default function Login() {
   const { login } = useAuth();
@@ -16,20 +17,23 @@ export default function Login() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
+  const goAfterLogin = useCallback((user) => {
+    if (location.state?.from && location.state.from.pathname !== "/login") {
+      const { pathname, search, hash } = location.state.from;
+      navigate(pathname.startsWith("/admin") && user?.role !== "admin"
+        ? "/dashboard"
+        : `${pathname}${search || ""}${hash || ""}`, { replace: true });
+    } else if (user?.role === "admin") navigate("/admin");
+    else navigate("/dashboard");
+  }, [location.state, navigate]);
+
   async function handleLogin(e) {
     e.preventDefault();
     setError("");
     if (!identifier.trim() || !password.trim()) { setError("Please fill in all fields"); return; }
     setLoading(true);
     try {
-      const user = await login(identifier.trim(), password);
-      if (location.state?.from && location.state.from.pathname !== "/login") {
-        const { pathname, search, hash } = location.state.from;
-        navigate(pathname.startsWith("/admin") && user?.role !== "admin"
-          ? "/dashboard"
-          : `${pathname}${search || ""}${hash || ""}`, { replace: true });
-      } else if (user?.role === "admin") navigate("/admin");
-      else navigate("/dashboard");
+      goAfterLogin(await login(identifier.trim(), password));
     } catch (err) {
       const message = err.response?.data?.message;
       if (typeof message === "string") {
@@ -54,6 +58,8 @@ export default function Login() {
     >
       <p className="font-mono-tag text-[10px] uppercase text-mall-orange tracking-widest mb-2">Welcome back</p>
       <h1 className="font-display text-2xl sm:text-3xl text-cream mb-6">Log in</h1>
+
+      <GoogleButton onSignedIn={goAfterLogin} />
 
       <form onSubmit={handleLogin}>
         <AuthInput label="Phone or email" id="login-identifier" name="username" autoComplete="username" type="text" inputMode="email" value={identifier} onChange={(e) => setIdentifier(e.target.value)} placeholder="07XX XXX XXX or you@example.com" />
