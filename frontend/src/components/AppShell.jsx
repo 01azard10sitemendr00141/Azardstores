@@ -109,13 +109,10 @@ function SearchPill({ className = "" }) {
 
 function UserSlot() {
   const { user } = useAuth();
+  // Logged-in customers get the bell. Logged-out visitors get nothing here:
+  // the Account tab is how they reach Log in and Create account.
   if (user && user.role !== "admin") return <NotificationBell />;
-  if (user) return null;
-  return (
-    <Link to="/login" className="shrink-0 h-11 px-4 rounded-full bg-mall-accent text-mall-900 text-sm font-semibold flex items-center hover:bg-mall-accentDark transition">
-      Log in
-    </Link>
-  );
+  return null;
 }
 
 // Left column for iPad and laptop. Icons only on iPad, icons + wordmark on laptop.
