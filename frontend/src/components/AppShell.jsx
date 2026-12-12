@@ -1,8 +1,9 @@
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
-import { ArrowLeft, Search } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { useCart } from "../context/CartContext";
 import { useAuth } from "../context/AuthContext";
 import NotificationBell from "./NotificationBell";
+import SearchBox from "./SearchBox";
 
 // The customer app frame from the design boards: ONE top bar (mark, search,
 // bell) with the five tabs inside it on phones, and the same five tabs as a
@@ -94,19 +95,6 @@ function useTabs() {
   ];
 }
 
-function SearchPill({ className = "" }) {
-  return (
-    <Link
-      to="/search"
-      aria-label="Search the mall"
-      className={`h-11 px-4 rounded-full bg-mall-800/70 text-cream/60 text-sm items-center gap-2.5 hover:text-cream/80 transition ${className}`}
-    >
-      <Search size={18} aria-hidden="true" className="shrink-0" />
-      <span className="truncate">Search the mall</span>
-    </Link>
-  );
-}
-
 function UserSlot() {
   const { user } = useAuth();
   // Logged-in customers get the bell. Logged-out visitors get nothing here:
@@ -178,7 +166,7 @@ function TopBar({ tabs, current }) {
       <div className="max-w-6xl mx-auto px-3 md:px-6 pt-2 md:py-2.5 flex items-center gap-2">
         <Link to="/" aria-label="Azard Stores home" className="md:hidden shrink-0 w-11 h-11 rounded-[13px] bg-mall-accent text-mall-900 font-display font-bold text-2xl flex items-center justify-center">A</Link>
         <div className="hidden md:block flex-1" />
-        <SearchPill className="flex flex-1 min-w-0 md:flex-none md:w-full md:max-w-md" />
+        <SearchBox className="flex flex-1 min-w-0 md:flex-none md:w-full md:max-w-md" />
         <UserSlot />
       </div>
       <PhoneTabs tabs={tabs} current={current} />
