@@ -99,7 +99,7 @@ function SearchPill({ className = "" }) {
     <Link
       to="/search"
       aria-label="Search the mall"
-      className={`h-11 px-4 rounded-full border border-cream/10 bg-mall-800 text-cream/60 text-sm flex items-center gap-2.5 hover:text-cream/80 transition ${className}`}
+      className={`h-11 px-4 rounded-full border border-cream/10 bg-mall-800 text-cream/60 text-sm items-center gap-2.5 hover:text-cream/80 transition ${className}`}
     >
       <Search size={18} aria-hidden="true" className="shrink-0" />
       <span className="truncate">Search the mall</span>
@@ -145,23 +145,28 @@ function Rail({ tabs, current }) {
   );
 }
 
-// Tabs in a single row under the top bar (phones only).
+// Phone tabs: one row of big icons under the logo row. Cart is the raised
+// orange button in the middle; the active tab turns orange.
 function PhoneTabs({ tabs, current }) {
   return (
-    <nav aria-label="Main" className="md:hidden flex justify-between px-2">
+    <nav aria-label="Main" className="md:hidden grid grid-cols-5 items-end px-2 pb-2">
       {tabs.map((t) => {
         const on = t.key === current;
+        if (t.key === "cart") {
+          return (
+            <NavLink key={t.key} to={t.to} end aria-current={on ? "page" : undefined} aria-label={t.badge ? `Cart, ${t.badge} items` : "Cart"} className="flex flex-col items-center gap-1 -mt-1">
+              <span className="relative w-14 h-14 rounded-full bg-mall-accent text-mall-900 flex items-center justify-center shadow-lg shadow-mall-accent/30">
+                <svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d={TAB_ICONS.cart} /></svg>
+                {t.badge ? <span className="absolute -top-1 -right-1 min-w-[20px] h-5 px-1 rounded-full bg-cream text-mall-900 text-[11px] font-bold flex items-center justify-center">{t.badge}</span> : null}
+              </span>
+              <span className={`text-xs font-semibold ${on ? "text-mall-accent" : "text-cream/60"}`}>Cart</span>
+            </NavLink>
+          );
+        }
         return (
-          <NavLink
-            key={t.key}
-            to={t.to}
-            end
-            aria-current={on ? "page" : undefined}
-            className={`relative flex-1 min-h-[52px] pt-1.5 pb-2 flex flex-col items-center justify-center gap-[3px] text-xs font-semibold transition ${on ? "text-cream" : "text-cream/60"}`}
-          >
-            <TabIcon name={t.key} badge={t.badge} />
+          <NavLink key={t.key} to={t.to} end aria-current={on ? "page" : undefined} className={`flex flex-col items-center justify-end gap-1 pt-3 min-h-[60px] text-xs font-semibold transition ${on ? "text-mall-accent" : "text-cream/60"}`}>
+            <svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={TAB_ICONS[t.key]} /></svg>
             <span>{t.label}</span>
-            <span aria-hidden="true" className={`absolute left-3 right-3 bottom-0 h-[3px] rounded-sm ${on ? "bg-mall-accent" : "bg-transparent"}`} />
           </NavLink>
         );
       })}
@@ -169,13 +174,24 @@ function PhoneTabs({ tabs, current }) {
   );
 }
 
+function SearchButton({ className = "" }) {
+  return (
+    <Link to="/search" aria-label="Search the mall" className={`${className} shrink-0 w-11 h-11 rounded-full bg-mall-800 text-cream flex items-center justify-center hover:bg-mall-700 transition`}>
+      <Search size={20} aria-hidden="true" />
+    </Link>
+  );
+}
+
 function TopBar({ tabs, current }) {
   return (
     <header className="sticky top-0 z-40 bg-mall-900 border-b border-cream/10">
-      <div className="max-w-6xl mx-auto px-4 md:px-6 py-2.5 flex items-center gap-2.5">
-        <Link to="/" aria-label="Azard Stores home" className="md:hidden shrink-0 w-11 h-11 rounded-[13px] bg-mall-accent text-mall-900 font-display font-bold text-2xl flex items-center justify-center">A</Link>
-        <SearchPill className="flex-1 min-w-0 md:max-w-md" />
-        <div className="hidden md:block flex-1" />
+      <div className="max-w-6xl mx-auto px-4 md:px-6 pt-3 pb-1 md:py-2.5 flex items-center gap-2.5">
+        <Link to="/" aria-label="Azard Stores home" className="md:hidden shrink-0">
+          <img src="/pics/azard-stores-logo.webp" alt="Azard Stores" width="256" height="171" className="h-12 w-auto object-contain" />
+        </Link>
+        <div className="flex-1" />
+        <SearchPill className="hidden md:flex w-full max-w-md" />
+        <SearchButton className="md:hidden" />
         <UserSlot />
       </div>
       <PhoneTabs tabs={tabs} current={current} />
