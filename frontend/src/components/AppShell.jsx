@@ -99,7 +99,7 @@ function SearchPill({ className = "" }) {
     <Link
       to="/search"
       aria-label="Search the mall"
-      className={`h-11 px-4 rounded-full border border-cream/10 bg-mall-800 text-cream/60 text-sm items-center gap-2.5 hover:text-cream/80 transition ${className}`}
+      className={`h-11 px-4 rounded-full bg-mall-800/70 text-cream/60 text-sm items-center gap-2.5 hover:text-cream/80 transition ${className}`}
     >
       <Search size={18} aria-hidden="true" className="shrink-0" />
       <span className="truncate">Search the mall</span>
@@ -149,7 +149,7 @@ function Rail({ tabs, current }) {
 // orange; Cart carries its item count.
 function PhoneTabs({ tabs, current }) {
   return (
-    <nav aria-label="Main" className="md:hidden mx-3 mt-1.5 mb-2 flex items-center gap-0.5 rounded-full border border-cream/10 bg-mall-800 p-1">
+    <nav aria-label="Main" className="md:hidden flex items-stretch px-1">
       {tabs.map((t) => {
         const on = t.key === current;
         return (
@@ -159,11 +159,12 @@ function PhoneTabs({ tabs, current }) {
             end
             aria-current={on ? "page" : undefined}
             aria-label={t.badge ? `${t.label}, ${t.badge} items` : t.label}
-            className={`relative flex-1 min-w-0 h-[50px] rounded-full flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition ${on ? "bg-mall-accent text-mall-900" : "text-cream/65"}`}
+            className={`relative flex-1 min-w-0 h-[52px] flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition ${on ? "text-mall-accent" : "text-cream/60"}`}
           >
             <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={TAB_ICONS[t.key]} /></svg>
             <span className="truncate">{t.label}</span>
-            {t.badge ? <span className={`absolute top-1 right-2.5 min-w-[17px] h-[17px] px-1 rounded-full text-[10px] font-bold flex items-center justify-center ${on ? "bg-mall-900 text-cream" : "bg-mall-accent text-mall-900"}`}>{t.badge}</span> : null}
+            {t.badge ? <span className="absolute top-1.5 right-[22%] min-w-[17px] h-[17px] px-1 rounded-full bg-mall-accent text-mall-900 text-[10px] font-bold flex items-center justify-center">{t.badge}</span> : null}
+            <span aria-hidden="true" className={`absolute left-[22%] right-[22%] bottom-0 h-[3px] rounded-sm ${on ? "bg-mall-accent" : "bg-transparent"}`} />
           </NavLink>
         );
       })}
