@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { ArrowLeft, Clock, Search, X } from "lucide-react";
+import { Clock, Search, X } from "lucide-react";
 import api from "../api/client";
 import { getStartingPrice } from "../utils/productPricing";
 import { productImageUrl } from "../utils/productImageUrl";
@@ -54,12 +54,7 @@ export default function SearchBox({ className = "" }) {
     if (!open) return undefined;
     function onKey(event) { if (event.key === "Escape") close(); }
     document.addEventListener("keydown", onKey);
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.body.style.overflow = previousOverflow;
-    };
+    return () => document.removeEventListener("keydown", onKey);
   }, [open, close]);
 
   // Popular categories load once, the first time search opens.
@@ -108,13 +103,15 @@ export default function SearchBox({ className = "" }) {
     writeRecent([]);
   }
 
+  const barClass = `h-11 rounded-full text-sm items-center gap-2.5 text-left ${className}`;
+
   if (!open) {
     return (
       <button
         type="button"
         onClick={() => setOpen(true)}
         aria-label="Search the mall"
-        className={`h-11 px-4 rounded-full bg-mall-800/70 text-cream/60 text-sm items-center gap-2.5 hover:text-cream/80 transition text-left ${className}`}
+        className={`${barClass} px-4 bg-mall-800/70 text-cream/60 hover:text-cream/80 transition`}
       >
         <Search size={18} aria-hidden="true" className="shrink-0" />
         <span className="truncate">Search the mall</span>
@@ -123,103 +120,97 @@ export default function SearchBox({ className = "" }) {
   }
 
   return (
-    <div role="dialog" aria-modal="true" aria-label="Search" className="fixed inset-0 z-[60] bg-mall-900 md:bg-black/50 overflow-y-auto" onMouseDown={(e) => { if (e.target === e.currentTarget) close(); }}>
-      <div className="mx-auto w-full max-w-xl md:mt-6 md:rounded-2xl md:border md:border-cream/10 bg-mall-900 md:overflow-hidden">
-        <form
-          onSubmit={(e) => { e.preventDefault(); runSearch(query); }}
-          className="flex items-center gap-2 px-3 py-2.5 border-b border-cream/10"
-        >
-          <button type="button" onClick={close} aria-label="Close search" className="shrink-0 w-11 h-11 rounded-full bg-mall-800 text-cream flex items-center justify-center hover:bg-mall-700 transition">
-            <ArrowLeft size={20} aria-hidden="true" />
-          </button>
-          <div className="flex-1 min-w-0 h-11 rounded-full bg-mall-800 flex items-center gap-2.5 pl-4 pr-1.5 ring-1 ring-mall-accent/60">
-            <Search size={18} aria-hidden="true" className="shrink-0 text-cream/60" />
-            <input
-              ref={inputRef}
-              autoFocus
-              type="search"
-              enterKeyHint="search"
-              autoComplete="off"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search products, shops, categories"
-              aria-label="Search"
-              className="flex-1 min-w-0 bg-transparent text-[15px] text-cream placeholder:text-cream/50 outline-none focus-visible:outline-none"
-            />
-            {query ? (
-              <button type="button" onClick={() => { setQuery(""); inputRef.current?.focus(); }} aria-label="Clear search" className="shrink-0 w-8 h-8 rounded-full bg-mall-700 text-cream flex items-center justify-center">
-                <X size={16} aria-hidden="true" />
-              </button>
-            ) : null}
-          </div>
-        </form>
+    <>
+      {/* Blurs the page behind; the header and this bar stay where they are. */}
+      <div aria-hidden="true" onMouseDown={close} onTouchStart={close} className="fixed inset-0 -z-10 bg-mall-900/30 backdrop-blur-sm" />
 
-        <div className="px-3 py-3 md:max-h-[70vh] md:overflow-y-auto">
-          {!typing ? (
-            <>
-              {recent.length > 0 ? (
-                <section aria-label="Recent searches" className="mb-5">
-                  <div className="flex items-center justify-between mb-1.5 px-1">
-                    <h2 className="font-mono-tag text-[11px] uppercase tracking-widest text-mall-accent">Recent searches</h2>
-                    <button type="button" onClick={clearRecent} className="text-xs text-cream/60 hover:text-cream">Clear</button>
-                  </div>
-                  <ul>
-                    {recent.map((item) => (
-                      <li key={item}>
-                        <button type="button" onClick={() => runSearch(item)} className="w-full flex items-center gap-3 px-1 py-3 text-left text-[15px] border-b border-cream/10 last:border-0">
-                          <Clock size={16} aria-hidden="true" className="text-cream/50 shrink-0" />
-                          <span className="truncate">{item}</span>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              ) : null}
-              <PopularCategories categories={categories} />
-            </>
-          ) : (
-            <>
-              {loading && results.length === 0 ? <p className="px-1 py-6 text-sm text-cream/60" role="status">Searching…</p> : null}
-              {failed ? <p className="px-1 py-6 text-sm text-cream/70" role="alert">Search could not load. Check your connection and try again.</p> : null}
-              {results.length > 0 ? (
-                <ul aria-label="Suggestions">
-                  {results.map((product) => {
-                    const price = getStartingPrice(product);
-                    return (
-                      <li key={product._id || product.slug}>
-                        <Link to={`/product/${product.slug}`} onClick={() => remember(term)} className="flex items-center gap-3 px-1 py-2.5 border-b border-cream/10">
-                          <span className="shrink-0 w-12 h-12 rounded-lg bg-mall-800 overflow-hidden flex items-center justify-center">
-                            {product.images?.[0] ? <img src={productImageUrl(product.images[0], { width: 96, quality: 70 })} alt="" width="48" height="48" loading="lazy" className="w-full h-full object-cover" /> : null}
-                          </span>
-                          <span className="flex-1 min-w-0">
-                            <span className="block text-[15px] truncate">{product.name}</span>
-                            {price ? <span className="block text-sm text-mall-accent">KSh {price.toLocaleString()}</span> : null}
-                          </span>
-                        </Link>
-                      </li>
-                    );
-                  })}
-                  <li>
-                    <button type="button" onClick={() => runSearch(query)} className="w-full flex items-center gap-3 px-1 py-3.5 text-left text-[15px] text-mall-accent font-semibold">
-                      <Search size={16} aria-hidden="true" className="shrink-0" />
-                      <span className="truncate">See all results for “{term}”</span>
-                    </button>
-                  </li>
-                </ul>
-              ) : null}
-              {!loading && !failed && results.length === 0 ? (
-                <div className="px-1">
-                  <p className="pt-3 pb-1 font-display text-lg">No results for “{term}”</p>
-                  <p className="text-sm text-cream/60 mb-5">Check the spelling, try a shorter word, or ask us to find it for you.</p>
-                  <Link to="/contact" className="inline-flex h-11 items-center rounded-full bg-mall-accent px-5 text-sm font-semibold text-mall-900 mb-6">Request this item</Link>
-                  <PopularCategories categories={categories} />
+      <form
+        role="search"
+        onSubmit={(e) => { e.preventDefault(); runSearch(query); }}
+        className={`${barClass} px-4 bg-mall-800 ring-1 ring-mall-accent/60`}
+      >
+        <Search size={18} aria-hidden="true" className="shrink-0 text-cream/60" />
+        <input
+          ref={inputRef}
+          autoFocus
+          type="text"
+          enterKeyHint="search"
+          autoComplete="off"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Search the mall"
+          aria-label="Search"
+          style={{ outline: "none", boxShadow: "none" }}
+          className="flex-1 min-w-0 bg-transparent text-[15px] text-cream placeholder:text-cream/50"
+        />
+        <button type="button" onClick={query ? () => { setQuery(""); inputRef.current?.focus(); } : close} aria-label={query ? "Clear search" : "Close search"} className="shrink-0 -mr-2 w-8 h-8 rounded-full bg-mall-700 text-cream flex items-center justify-center">
+          <X size={16} aria-hidden="true" />
+        </button>
+      </form>
+
+      <div className="absolute left-3 right-3 top-full mt-2 md:left-auto md:right-6 md:w-[28rem] max-h-[60vh] overflow-y-auto rounded-2xl border border-cream/10 bg-mall-800 p-3 shadow-xl">
+        {!typing ? (
+          <>
+            {recent.length > 0 ? (
+              <section aria-label="Recent searches" className="mb-4">
+                <div className="flex items-center justify-between mb-1 px-1">
+                  <h2 className="font-mono-tag text-[11px] uppercase tracking-widest text-mall-accent">Recent</h2>
+                  <button type="button" onClick={clearRecent} className="text-xs text-cream/60 hover:text-cream">Clear</button>
                 </div>
-              ) : null}
-            </>
-          )}
-        </div>
+                <ul>
+                  {recent.map((item) => (
+                    <li key={item}>
+                      <button type="button" onClick={() => runSearch(item)} className="w-full flex items-center gap-3 px-1 py-2.5 text-left text-[15px]">
+                        <Clock size={16} aria-hidden="true" className="text-cream/50 shrink-0" />
+                        <span className="truncate">{item}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ) : null}
+            <PopularCategories categories={categories} />
+            {!recent.length && !categories.length ? <p className="px-1 py-2 text-sm text-cream/60">Type to search products, shops and categories.</p> : null}
+          </>
+        ) : (
+          <>
+            {loading && results.length === 0 ? <p className="px-1 py-3 text-sm text-cream/60" role="status">Searching…</p> : null}
+            {failed ? <p className="px-1 py-3 text-sm text-cream/70" role="alert">Search could not load. Check your connection.</p> : null}
+            {results.length > 0 ? (
+              <ul aria-label="Suggestions">
+                {results.map((product) => {
+                  const price = getStartingPrice(product);
+                  return (
+                    <li key={product._id || product.slug}>
+                      <Link to={`/product/${product.slug}`} onClick={() => remember(term)} className="flex items-center gap-3 px-1 py-2">
+                        <span className="shrink-0 w-11 h-11 rounded-lg bg-mall-700 overflow-hidden flex items-center justify-center">
+                          {product.images?.[0] ? <img src={productImageUrl(product.images[0], { width: 88, quality: 70 })} alt="" width="44" height="44" loading="lazy" className="w-full h-full object-cover" /> : null}
+                        </span>
+                        <span className="flex-1 min-w-0">
+                          <span className="block text-[15px] truncate">{product.name}</span>
+                          {price ? <span className="block text-sm text-mall-accent">KSh {price.toLocaleString()}</span> : null}
+                        </span>
+                      </Link>
+                    </li>
+                  );
+                })}
+                <li>
+                  <button type="button" onClick={() => runSearch(query)} className="w-full px-1 pt-3 pb-1 text-left text-sm text-mall-accent font-semibold truncate">
+                    See all results for “{term}”
+                  </button>
+                </li>
+              </ul>
+            ) : null}
+            {!loading && !failed && results.length === 0 ? (
+              <div className="px-1">
+                <p className="py-2 text-[15px]">No results for “{term}”</p>
+                <Link to="/contact" className="inline-flex h-10 items-center rounded-full bg-mall-accent px-4 text-sm font-semibold text-mall-900">Request this item</Link>
+              </div>
+            ) : null}
+          </>
+        )}
       </div>
-    </div>
+    </>
   );
 }
 
