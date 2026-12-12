@@ -38,6 +38,8 @@ const userSchema = new Schema(
     staffLevel: { type: String, enum: ["owner", "manager", "orders", "stock"], default: undefined },
     accountSetupStage: { type: String, enum: ["complete", "password_required", "email_verification_required"], default: "complete" },
     lastLoginAt: { type: Date, default: null },
+    // The bell: everything older than this counts as read.
+    notificationsSeenAt: { type: Date, default: null },
     tokenVersion: { type: Number, default: 0, select: false },
     resetPasswordToken: { type: String, select: false },
     resetPasswordExpires: { type: Date, select: false },

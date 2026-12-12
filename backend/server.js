@@ -136,6 +136,7 @@ function registerRoutes() {
   app.use("/api/settings", require("./routes/settings"));
   app.use("/api/analytics", require("./routes/analytics"));
   app.use("/api/notifications", require("./routes/notifications"));
+  app.use("/api/my-notifications", require("./routes/myNotifications"));
   app.use("/api/payments", require("./routes/payments"));
   app.use(notFound);
   app.use(errorHandler);

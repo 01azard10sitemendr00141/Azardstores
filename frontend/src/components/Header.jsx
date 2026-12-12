@@ -3,6 +3,7 @@ import { useState, useRef, useEffect } from "react";
 import { Search, ShoppingBag, User, LogOut, Package, LayoutDashboard, Heart, Settings } from "lucide-react";
 import { useCart } from "../context/CartContext";
 import { useAuth } from "../context/AuthContext";
+import NotificationBell from "./NotificationBell";
 
 export default function Header() {
   const { totalItems } = useCart();
@@ -65,6 +66,8 @@ export default function Header() {
             </button>
             {isAdmin && <span className="ml-1 rounded-full bg-mall-accent/15 px-2 py-1 font-mono-tag text-[9px] uppercase tracking-wider text-mall-accent">Admin</span>}
           </div>
+
+          {user && !isAdmin && <NotificationBell />}
 
           {/* Cart */}
           {!isAdmin && <Link
