@@ -1,95 +1,102 @@
 import { useCallback, useState } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
-import { Eye, EyeOff, ArrowRight, ShoppingBag } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import AuthLayout from "../components/AuthLayout";
 import AuthInput from "../components/AuthInput";
+import PhonePrefix from "../components/PhonePrefix";
+import PasswordToggle from "../components/PasswordToggle";
 import GoogleButton from "../components/GoogleButton";
-import { isValidPassword } from "../utils/passwordPolicy";
+import { isValidPassword, PASSWORD_MIN_CHARACTERS } from "../utils/passwordPolicy";
+
+// 0 = empty, 1 = too short, 2-4 = longer and mixed.
+function passwordLevel(value) {
+  const length = Array.from(value).length;
+  if (!length) return 0;
+  if (length < PASSWORD_MIN_CHARACTERS) return 1;
+  if (/\d/.test(value) && /[^A-Za-z0-9]/.test(value)) return 4;
+  if (/\d/.test(value)) return 3;
+  return 2;
+}
+
+const LEVEL_LABEL = ["", "Too short", "OK", "Good", "Strong"];
 
 export default function Signup() {
   const { signup } = useAuth();
   const navigate = useNavigate();
   const { state } = useLocation();
   const claimOrderId = state?.claimOrderId || null;
-  const goToAccount = useCallback((user) => navigate(user?.role === "admin" ? "/admin" : "/dashboard"), [navigate]);
+  const goToAccount = useCallback((user) => navigate(user?.role === "admin" ? "/admin" : "/"), [navigate]);
   const [name, setName] = useState(state?.prefillName || "");
   const [identifier, setIdentifier] = useState(state?.prefillEmail || "");
   const [password, setPassword] = useState("");
   const [showPw, setShowPw] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const level = passwordLevel(password);
 
   async function handleSignup(e) {
     e.preventDefault();
     setError("");
-    if (!name.trim() || !identifier.trim() || !password.trim()) { setError("Please fill in all fields"); return; }
-    if (!isValidPassword(password)) { setError("Use a password with at least 12 characters and no more than 72 UTF-8 bytes."); return; }
+    if (!name.trim() || !identifier.trim() || !password.trim()) { setError("Fill in your name, phone or email, and a password."); return; }
+    if (!isValidPassword(password)) { setError(`Use a password with at least ${PASSWORD_MIN_CHARACTERS} characters.`); return; }
     setLoading(true);
     try {
       await signup(name, identifier.trim(), password, claimOrderId);
-      navigate("/dashboard");
+      navigate("/");
     } catch (err) {
-      setError(err.response?.data?.message || "Could not create account. Please try again.");
+      setError(err.response?.data?.message || "Could not create your account. Try again.");
     } finally {
       setLoading(false);
     }
   }
 
   return (
-    <AuthLayout
-      image="https://images.unsplash.com/photo-1441986300917-64674bd600d8?w=1600&auto=format&fit=crop"
-      quote="The standard has changed."
-      subquote="Every brand you want, one cart, zero hassle — join in seconds."
-    >
-      <p className="font-mono-tag text-[10px] uppercase text-mall-orange tracking-widest mb-2">Get started</p>
-      <h1 className="font-display text-2xl sm:text-3xl text-cream mb-3">Create account</h1>
-      <p className="text-cream/40 text-xs mb-5 leading-relaxed">
+    <AuthLayout>
+      <h1 className="font-display text-3xl mb-2">Create account</h1>
+      <p className="text-sm text-cream/60 mb-6">
         {claimOrderId
-          ? "Use the email address from your order. We'll link guest orders only after you verify that email address."
-          : "Ordered as a guest before? Verify the email address used at checkout to add those orders to your account."}
+          ? "Use the email from your order. We link your guest orders once you verify it."
+          : "Browse and request items straight away. Verify your email before you pay."}
       </p>
 
       <GoogleButton onSignedIn={goToAccount} />
 
-      <form onSubmit={handleSignup}>
-        <AuthInput label="Full Name" id="signup-name" name="name" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" />
-        <AuthInput label="Phone or email" id="signup-identifier" name="username" autoComplete="username" type="text" inputMode="email" value={identifier} onChange={(e) => setIdentifier(e.target.value)} placeholder="07XX XXX XXX or you@example.com" />
+      <form onSubmit={handleSignup} noValidate>
+        <AuthInput label="Full name" id="signup-name" name="name" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" />
         <AuthInput
-          id="signup-password"
-          name="new-password"
-          autoComplete="new-password"
-          label="Password"
-          type={showPw ? "text" : "password"}
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          placeholder="At least 12 characters"
-          minLength={12}
-          maxLength={72}
-          suffix={
-            <button type="button" onClick={() => setShowPw((s) => !s)} className="text-cream/30 hover:text-cream transition shrink-0">
-              {showPw ? <EyeOff size={14} /> : <Eye size={14} />}
-            </button>
+          label="Phone or email" id="signup-identifier" name="username" autoComplete="username" type="text" inputMode="email"
+          value={identifier} onChange={(e) => setIdentifier(e.target.value)} placeholder="07XX XXX XXX or you@example.com"
+          prefix={<PhonePrefix value={identifier} />}
+        />
+        <AuthInput
+          label="Password" id="signup-password" name="new-password" autoComplete="new-password"
+          type={showPw ? "text" : "password"} value={password} onChange={(e) => setPassword(e.target.value)}
+          placeholder={`At least ${PASSWORD_MIN_CHARACTERS} characters`} maxLength={72}
+          suffix={<PasswordToggle shown={showPw} onToggle={() => setShowPw((s) => !s)} />}
+          hint={
+            <div className="mt-2 flex items-center gap-2" aria-live="polite">
+              <div className="flex flex-1 gap-1" aria-hidden="true">
+                {[1, 2, 3, 4].map((n) => <span key={n} className={`h-1 flex-1 rounded-full ${level >= n ? (level === 1 ? "bg-red-400" : "bg-mall-accent") : "bg-cream/15"}`} />)}
+              </div>
+              <span className="w-16 text-right text-xs text-cream/60">{LEVEL_LABEL[level]}</span>
+            </div>
           }
         />
-        {error && <p className="text-red-400 text-xs mb-4 mt-1">{error}</p>}
-        <button type="submit" disabled={loading}
-          className="w-full flex items-center justify-center gap-2 bg-mall-accent text-mall-900 font-semibold py-3.5 rounded-xl hover:bg-mall-accentDark transition disabled:opacity-50 text-sm mb-5 mt-5">
-          {loading ? "Creating account..." : "Create Account"}
-          {!loading && <ArrowRight size={14} />}
+
+        {error ? <p role="alert" className="mb-4 rounded-xl border border-red-400/30 bg-red-400/10 px-4 py-3 text-sm text-red-200">{error}</p> : null}
+
+        <button type="submit" disabled={loading} className="w-full h-12 rounded-xl bg-mall-accent text-mall-900 font-semibold hover:bg-mall-accentDark transition disabled:opacity-60">
+          {loading ? "Creating account…" : "Create account"}
         </button>
+        <p className="mt-3 text-center text-xs text-cream/50">
+          By continuing you agree to our <Link to="/terms" className="underline">Terms</Link> and <Link to="/privacy" className="underline">Privacy Policy</Link>.
+        </p>
       </form>
 
-      <p className="text-center text-cream/30 text-sm mb-5">
+      <p className="text-center text-cream/70 text-sm mt-6">
         Already have an account?{" "}
-        <Link to="/login" className="text-mall-accent hover:underline font-medium">Log in</Link>
+        <Link to="/login" className="text-mall-accent font-semibold hover:underline">Log in</Link>
       </p>
-
-      <div className="pt-4 border-t border-cream/10">
-        <Link to="/directory" className="flex items-center justify-center gap-2 text-cream/25 hover:text-cream/50 transition text-xs">
-          <ShoppingBag size={12} /> Continue browsing without an account
-        </Link>
-      </div>
     </AuthLayout>
   );
 }
