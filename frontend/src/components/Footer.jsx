@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { Link } from "react-router-dom";
 import { CheckCircle, Clock, Mail, MapPin, Phone, RotateCcw, ShieldCheck } from "lucide-react";
 import { useSettings } from "../context/SettingsContext";
@@ -71,24 +70,6 @@ const WHATSAPP_PATHS = [
   "M12 0C5.373 0 0 5.373 0 12c0 2.127.558 4.127 1.532 5.86L.057 23.857l6.174-1.448A11.934 11.934 0 0012 24c6.627 0 12-5.373 12-12S18.627 0 12 0zm0 21.818a9.818 9.818 0 01-5.001-1.366l-.36-.214-3.664.86.876-3.565-.233-.375A9.818 9.818 0 1112 21.818z",
 ];
 
-// The real logo files live in public/pics/payments (mpesa.svg, visa.svg,
-// mastercard.svg). Until a file is there, a plain text tag shows instead.
-function PaymentMark({ file, label }) {
-  const [missing, setMissing] = useState(false);
-  if (missing) return <span className="flex h-8 items-center rounded-md border border-cream/15 px-2.5 text-xs text-cream/70">{label}</span>;
-  return (
-    <span className="flex h-8 items-center rounded-md bg-white px-2">
-      <img src={`/pics/payments/${file}`} alt={label} height="20" loading="lazy" decoding="async" onError={() => setMissing(true)} className="h-5 w-auto object-contain" />
-    </span>
-  );
-}
-
-const PAYMENTS = [
-  { file: "mpesa.svg", label: "M-Pesa" },
-  { file: "visa.svg", label: "Visa" },
-  { file: "mastercard.svg", label: "Mastercard" },
-];
-
 const ICON_BUTTON = "flex h-10 w-10 items-center justify-center rounded-full bg-mall-800 text-cream transition hover:bg-mall-accent hover:text-mall-900";
 
 function FooterLinks({ title, links }) {
@@ -126,39 +107,36 @@ export default function Footer() {
       </div>
 
       {/* Main */}
-      <div className="mx-auto grid max-w-6xl gap-10 px-4 py-10 sm:grid-cols-2 sm:px-6 lg:grid-cols-[1.3fr_1fr_1fr_1.4fr] lg:gap-8">
-        <div>
+      <div className="mx-auto grid max-w-6xl grid-cols-2 gap-x-6 gap-y-10 px-4 py-10 sm:px-6 md:grid-cols-3 lg:grid-cols-[1.3fr_1fr_1fr_1.4fr] lg:gap-8">
+        <div className="col-span-2 md:col-span-1">
           <Link to="/" aria-label="Azard Stores home" className="inline-block">
             <img src="/pics/azard-stores-wordmark.webp" alt="Azard Stores" width="640" height="320" loading="lazy" decoding="async" className="h-20 w-auto object-contain object-left" />
           </Link>
           <p className="mt-3 max-w-xs text-sm leading-relaxed text-cream/70">
             Electronics, lifestyle, home and more, from many shops in one place. We check stock before you pay.
           </p>
-          <div className="mt-5">
-            <p className="mb-2 text-xs text-cream/60">We accept</p>
-            <div className="flex flex-wrap gap-2">
-              {PAYMENTS.map((m) => <PaymentMark key={m.file} {...m} />)}
-            </div>
-          </div>
         </div>
 
         <FooterLinks title="Shop" links={SHOP_LINKS} />
         <FooterLinks title="Help" links={HELP_LINKS} />
 
-        <div className="sm:col-span-2 lg:col-span-1">
+        <div className="col-span-2 md:col-span-3 lg:col-span-1">
           <h3 className="mb-4 font-mono-tag text-[11px] uppercase tracking-widest text-mall-accent">Visit us</h3>
-          <div className="grid grid-cols-2 gap-x-4 gap-y-5 text-sm text-cream/70 lg:grid-cols-1">
+          <div className="grid grid-cols-2 gap-x-4 gap-y-5 text-sm text-cream/70 md:grid-cols-4 lg:grid-cols-1">
             <a href={MAPS_URL} target="_blank" rel="noopener noreferrer" className="flex items-start gap-2.5 transition hover:text-cream">
               <MapPin size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-mall-accent" />
-              <span>Dominion Expo Centre<br />Tom Mboya Street, Nairobi<br /><span className="text-mall-accent">Get directions</span></span>
+              <span><span className="mb-1 block font-semibold text-cream">Address</span>Dominion Expo Centre<br />Tom Mboya Street, Nairobi<br /><span className="text-mall-accent">Get directions</span></span>
             </a>
             <div className="flex items-start gap-2.5">
               <Clock size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-mall-accent" />
-              <dl className="space-y-0.5">
-                {HOURS.map(([day, time]) => (
-                  <div key={day} className="leading-snug"><dt className="inline text-cream/60">{day}: </dt><dd className="inline">{time}</dd></div>
-                ))}
-              </dl>
+              <div>
+                <p className="mb-1 font-semibold text-cream">Working hours</p>
+                <dl className="space-y-0.5">
+                  {HOURS.map(([day, time]) => (
+                    <div key={day} className="leading-snug"><dt className="inline text-cream/60">{day}: </dt><dd className="inline">{time}</dd></div>
+                  ))}
+                </dl>
+              </div>
             </div>
             <a href={`mailto:${email}`} className="flex items-start gap-2.5 break-all transition hover:text-cream"><Mail size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-mall-accent" />{email}</a>
             <a href={`tel:+${settings.whatsappNumber}`} className="flex items-start gap-2.5 transition hover:text-cream"><Phone size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-mall-accent" />{formatPhoneDisplay(settings.whatsappNumber)}</a>
