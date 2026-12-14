@@ -3,10 +3,21 @@ import api, { setSessionToken } from "../api/client";
 import { clearWishlist, getWishlist, replaceWishlist, subscribeToWishlist } from "../utils/wishlist";
 
 const AuthContext = createContext(null);
+
+// A server from before staff levels sends no permission list. Every admin on it had full
+// access, so treat that as the Owner. (A newer server always sends the list.)
+const ALL_AREAS = ["orders", "customers", "stock", "store", "analytics", "balance", "notifications", "settings", "staff"];
+function withPermissions(next) {
+  if (next && typeof next === "object" && next.role === "admin" && !Array.isArray(next.permissions)) {
+    return { ...next, permissions: ALL_AREAS };
+  }
+  return next;
+}
 const WISHLIST_MIGRATION_PREFIX = "azard_wishlist_migrated_";
 
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(null);
+  const [user, setUserState] = useState(null);
+  const setUser = (next) => setUserState(withPermissions(next));
   const [loading, setLoading] = useState(true);
   const [authError, setAuthError] = useState("");
   const [wishlistSlugs, setWishlistSlugs] = useState([]);
