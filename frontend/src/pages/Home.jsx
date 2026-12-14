@@ -20,6 +20,7 @@ import {
   RECENTLY_VIEWED_EVENT,
 } from "../utils/recentlyViewed";
 import { useSettings } from "../context/SettingsContext";
+import { useBadges } from "../context/BadgesContext";
 
 // Matches the icon whitelist admins pick from in AdminBadges.jsx — a badge's
 // saved icon name resolves here to the actual component. Falls back to Tag
@@ -618,6 +619,26 @@ function HeroSlideshow({ heroSlides, fallbackSlide, onSlideChange, containerRef 
 }
 
 // ─── Main ─────────────────────────────────────────────────────────────────────
+function QuickLinks({ hasFlashSale }) {
+  const { badges } = useBadges();
+  const links = [
+    { label: "All products", to: "/search?q=" },
+    ...(hasFlashSale ? [{ label: "Flash sales", to: "/search?flashSale=true" }] : []),
+    ...badges.slice(0, 4).map((b) => ({ label: b.sectionHeading, to: `/search?badge=${b.slug}` })),
+  ];
+  return (
+    <nav aria-label="Quick links" className="relative z-10 border-b border-cream/5">
+      <ul className="mx-auto flex max-w-6xl gap-2 overflow-x-auto px-4 py-3 sm:px-6 [scrollbar-width:none]">
+        {links.map((link) => (
+          <li key={link.to} className="shrink-0">
+            <Link to={link.to} className="flex h-10 items-center rounded-full border border-cream/15 px-4 text-sm text-cream/80 transition hover:border-mall-accent hover:text-cream">{link.label}</Link>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
+}
+
 export default function Home() {
   const { settings } = useSettings();
   const [initialCache] = useState(() => getHomeCache());
@@ -850,6 +871,9 @@ export default function Home() {
       </section>
 
       <div className="relative bg-mall-900">
+        {/* Quick links (moved here from the footer) */}
+        <QuickLinks hasFlashSale={flashSale.length > 0} />
+
         {/* Flash Sale */}
         {(flashSale.length > 0 || flashSaleLoading) && (
           <section className="relative z-10 overflow-hidden border-b border-cream/5 py-6 sm:py-8">
