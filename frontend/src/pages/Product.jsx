@@ -9,6 +9,7 @@ import api from "../api/client";
 import { useCart } from "../context/CartContext";
 import { useSettings } from "../context/SettingsContext";
 import StripProductCard from "../components/StripProductCard";
+import RichContent from "../components/RichContent";
 import Breadcrumbs from "../components/Breadcrumbs";
 import { getStartingPrice } from "../utils/productPricing";
 import { productImageUrl } from "../utils/productImageUrl";
@@ -285,7 +286,7 @@ export default function Product() {
 
   return (
     <div className="min-h-screen bg-mall-900">
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-10">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-10 pb-28 md:pb-10">
 
         {/* Breadcrumbs */}
         <Breadcrumbs crumbs={[
@@ -433,6 +434,17 @@ export default function Product() {
               </p>
             )}
 
+            {product.highlights?.length > 0 && (
+              <ul aria-label="Highlights" className="mb-5 space-y-2">
+                {product.highlights.map((item, i) => (
+                  <li key={i} className="flex items-start gap-2.5 text-sm text-cream/75">
+                    <CheckCircle size={15} aria-hidden="true" className="mt-0.5 shrink-0 text-mall-accent" />
+                    <span>{item}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+
             {/* Divider */}
             <div className="border-t border-cream/10 mb-5" />
 
@@ -499,20 +511,6 @@ export default function Product() {
             {/* Divider */}
             <div className="border-t border-cream/10 mt-6 mb-6" />
 
-            {product.longDescription && (
-              <>
-                <section aria-labelledby="about-product-heading" className="mb-6">
-                  <h2 id="about-product-heading" className="font-mono-tag text-[10px] uppercase text-mall-orange tracking-widest mb-3">
-                    About this product
-                  </h2>
-                  <p className="whitespace-pre-line text-sm leading-relaxed text-cream/65">
-                    {product.longDescription}
-                  </p>
-                </section>
-                <div className="border-t border-cream/10 mb-6" />
-              </>
-            )}
-
             {/* Product details — flat, no card */}
             <p className="font-mono-tag text-[10px] uppercase text-mall-orange tracking-widest mb-4">
               Product Details
@@ -577,10 +575,64 @@ export default function Product() {
           </div>
         </div>
 
+        {/* ── Description, specifications, box contents ───────────────── */}
+        {(product.longDescriptionDoc || product.longDescription || product.specs?.length > 0 || product.inTheBox?.length > 0) && (
+          <div className="mb-14 max-w-3xl space-y-10 sm:mb-16">
+            {(product.longDescriptionDoc || product.longDescription) && (
+              <section aria-labelledby="about-product-heading">
+                <h2 id="about-product-heading" className="font-display text-xl text-cream mb-3">About this product</h2>
+                {product.longDescriptionDoc
+                  ? <RichContent doc={product.longDescriptionDoc} />
+                  : <p className="whitespace-pre-line text-sm leading-relaxed text-cream/70 md:text-base">{product.longDescription}</p>}
+              </section>
+            )}
+            {product.specs?.length > 0 && (
+              <section aria-labelledby="specs-heading">
+                <h2 id="specs-heading" className="font-display text-xl text-cream mb-3">Specifications</h2>
+                <dl className="divide-y divide-cream/10 border-y border-cream/10 text-sm">
+                  {product.specs.map((row, i) => (
+                    <div key={i} className="grid grid-cols-[2fr_3fr] gap-4 py-2.5">
+                      <dt className="text-cream/50">{row.label}</dt>
+                      <dd className="text-cream">{row.value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </section>
+            )}
+            {product.inTheBox?.length > 0 && (
+              <section aria-labelledby="box-heading">
+                <h2 id="box-heading" className="font-display text-xl text-cream mb-3">What’s in the box</h2>
+                <ul className="space-y-1.5 text-sm text-cream/75">
+                  {product.inTheBox.map((item, i) => (
+                    <li key={i} className="flex items-start gap-2.5"><span aria-hidden="true" className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-mall-accent" />{item}</li>
+                  ))}
+                </ul>
+              </section>
+            )}
+          </div>
+        )}
+
         {/* ── Related sections ───────────────────────────────────────── */}
         <RelatedStrip title={`More from ${product.shop?.name || "this shop"}`} products={shopProducts} />
         <RelatedStrip title={`More on Floor ${product.shop?.floor?.floorNumber || ""}: ${product.shop?.floor?.name || ""}`} products={floorProducts} />
         <RelatedStrip title="Trending in the Store" products={trendingProducts} />
+      </div>
+
+      {/* Phones: price and Add to cart stay in reach while reading */}
+      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-cream/10 bg-mall-900/95 px-4 py-3 backdrop-blur md:hidden" style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}>
+        <div className="flex items-center gap-3">
+          <div className="min-w-0">
+            <p className="truncate font-display text-lg leading-tight text-cream">{effectivePrice ? `${needsVariantSelection && hasVariants ? "From " : ""}KSh ${effectivePrice.toLocaleString()}` : "Price unavailable"}</p>
+            {hasDiscount ? <p className="text-xs text-cream/40 line-through">KSh {effectiveCompareAtPrice?.toLocaleString()}</p> : null}
+          </div>
+          <button type="button" onClick={handleAddToCart} disabled={isOutOfStock || needsVariantSelection || cartStockLimitReached}
+            className={`ml-auto flex shrink-0 items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold transition ${
+              isOutOfStock || needsVariantSelection || cartStockLimitReached ? "bg-cream/10 text-cream/30" : added ? "bg-emerald-500 text-white" : "bg-mall-accent text-mall-900"
+            }`}>
+            <ShoppingBag size={16} aria-hidden="true" />
+            {added ? "Added ✓" : needsVariantSelection ? "Select an option" : isOutOfStock ? "Out of stock" : "Add to cart"}
+          </button>
+        </div>
       </div>
     </div>
   );

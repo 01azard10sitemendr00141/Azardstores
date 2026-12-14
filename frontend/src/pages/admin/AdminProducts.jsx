@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import api from "../../api/client";
 import AdminPagination from "../../components/AdminPagination";
 import AdminConfirmDialog from "../../components/admin/AdminConfirmDialog";
+import ProductContentFields from "../../components/admin/ProductContentFields";
 import ProductImportPanel from "../../components/admin/ProductImportPanel";
 import AdminLoadError from "../../components/AdminLoadError";
 import { downloadCsv } from "../../utils/downloadCsv";
@@ -16,7 +17,7 @@ import useModalAccessibility from "../../hooks/useModalAccessibility";
 
 const PURPOSES = ["work", "gaming", "travel", "home", "fitness"];
 const DEFAULT_REORDER_LEVEL = 5;
-const EMPTY = { name: "", sku: "", description: "", longDescription: "", price: "", compareAtPrice: "", images: "", shop: "", categoryId: "", subcategoryId: "", category: "", subcategory: "", brandId: "", brand: "", stock: "", reorderLevel: DEFAULT_REORDER_LEVEL, badge: "", badges: [], returnEligibility: "standard", isFlashSale: false, purposeTags: [], variants: [], status: "draft" };
+const EMPTY = { name: "", sku: "", description: "", longDescription: "", longDescriptionDoc: null, highlights: [], specs: [], inTheBox: [], price: "", compareAtPrice: "", images: "", shop: "", categoryId: "", subcategoryId: "", category: "", subcategory: "", brandId: "", brand: "", stock: "", reorderLevel: DEFAULT_REORDER_LEVEL, badge: "", badges: [], returnEligibility: "standard", isFlashSale: false, purposeTags: [], variants: [], status: "draft" };
 
 async function loadAllAdminShops() {
   const first = await api.get("/shops/admin/list", { params: { page: 1, limit: 100 } });
@@ -193,7 +194,7 @@ function ProductForm({ initial, floors, shops, categories, brands, onSave, onCan
   const formId = useId().replace(/:/g, "");
   const fieldId = (name) => `${formId}-${name}`;
   const [form, setForm] = useState(initial
-    ? { ...initial, badges: Array.isArray(initial.badges) && initial.badges.length ? initial.badges : initial.badge ? [initial.badge] : [], reorderLevel: initial.reorderLevel ?? DEFAULT_REORDER_LEVEL, images: initial.images?.join(", ") || "", purposeTags: initial.purposeTags || [], variants: (initial.variants || []).map((variant) => ({ ...variant, reorderLevel: variant.reorderLevel ?? DEFAULT_REORDER_LEVEL })) }
+    ? { ...initial, badges: Array.isArray(initial.badges) && initial.badges.length ? initial.badges : initial.badge ? [initial.badge] : [], reorderLevel: initial.reorderLevel ?? DEFAULT_REORDER_LEVEL, images: initial.images?.join(", ") || "", purposeTags: initial.purposeTags || [], longDescriptionDoc: initial.longDescriptionDoc || null, highlights: initial.highlights || [], specs: (initial.specs || []).map((r) => ({ label: r.label, value: r.value })), inTheBox: initial.inTheBox || [], variants: (initial.variants || []).map((variant) => ({ ...variant, reorderLevel: variant.reorderLevel ?? DEFAULT_REORDER_LEVEL })) }
     : EMPTY);
   const [floorId, setFloorId] = useState(String(initial?.shop?.floor?._id || initial?.shop?.floor || ""));
   const [saving, setSaving] = useState(false);
@@ -432,8 +433,7 @@ function ProductForm({ initial, floors, shops, categories, brands, onSave, onCan
           <textarea id={fieldId("description")} value={form.description} onChange={(e) => set("description", e.target.value)} rows={2} className={`${inputClass} resize-none`} />
         </div>
         <div className="sm:col-span-2">
-          <label htmlFor={fieldId("long-description")} className="font-mono-tag text-[10px] uppercase text-cream/65 tracking-widest block mb-1.5">Long Description</label>
-          <textarea id={fieldId("long-description")} value={form.longDescription || ""} onChange={(e) => set("longDescription", e.target.value)} rows={5} className={`${inputClass} resize-y`} />
+          <ProductContentFields form={form} set={set} descriptionId={fieldId("long-description")} />
         </div>
         </div>
       </section>

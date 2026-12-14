@@ -1,4 +1,5 @@
 const express = require("express");
+const { applyContentFields } = require("../utils/productContent");
 const multer = require("multer");
 const crypto = require("crypto");
 const mongoose = require("mongoose");
@@ -837,11 +838,13 @@ router.post("/", protect, requirePermission("stock"), async (req, res, next) => 
   try {
     const body = req.body || {};
     const createFields = new Set([
-      "name", "sku", "description", "longDescription", "price", "compareAtPrice", "images", "imageUrls", "shop",
+      "name", "sku", "description", "longDescription", "longDescriptionDoc", "highlights", "specs", "inTheBox", "price", "compareAtPrice", "images", "imageUrls", "shop",
       "floorId", "categoryId", "subcategoryId", "category", "subcategory", "brandId", "brand", "returnEligibility", "stock", "reorderLevel", "badge", "badges", "isFlashSale",
       "purposeTags", "variants", "flashSaleEndsAt", "status", "publish",
     ]);
     const safeBody = Object.fromEntries(Object.entries(body).filter(([key]) => createFields.has(key)));
+    const contentError = applyContentFields(safeBody);
+    if (contentError) return res.status(400).json({ message: contentError });
     const badgeFields = normalizeProductBadges(safeBody);
     if (badgeFields.error) return res.status(400).json({ message: badgeFields.error });
     Object.assign(safeBody, badgeFields);
@@ -914,11 +917,13 @@ router.put("/:id", protect, requirePermission("stock"), async (req, res, next) =
       return res.status(400).json({ message: "Refresh this product before saving your changes." });
     }
     const editableFields = new Set([
-      "name", "sku", "description", "longDescription", "price", "compareAtPrice", "images", "imageUrls", "shop",
+      "name", "sku", "description", "longDescription", "longDescriptionDoc", "highlights", "specs", "inTheBox", "price", "compareAtPrice", "images", "imageUrls", "shop",
       "floorId", "categoryId", "subcategoryId", "category", "subcategory", "brandId", "brand", "returnEligibility", "stock", "reorderLevel", "badge", "badges", "isFlashSale",
       "purposeTags", "variants", "flashSaleEndsAt", "status", "isActive", "publish",
     ]);
     const updates = Object.fromEntries(Object.entries(req.body).filter(([key]) => editableFields.has(key)));
+    const contentError = applyContentFields(updates);
+    if (contentError) return res.status(400).json({ message: contentError });
     if (updates.badge !== undefined || updates.badges !== undefined) {
       const badgeFields = normalizeProductBadges(updates);
       if (badgeFields.error) return res.status(400).json({ message: badgeFields.error });
