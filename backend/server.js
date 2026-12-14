@@ -27,8 +27,19 @@ if (trustProxyHopsValue) {
 const clientOrigin = process.env.CLIENT_URL?.trim()
   ? new URL(process.env.CLIENT_URL.trim()).origin
   : "*";
+// Optional: let Vercel preview sites read the API. Off unless PREVIEW_ORIGIN_REGEX
+// is set, e.g. ^https://azardstores-[a-z0-9-]+-yourteam\.vercel\.app$
+let previewOriginPattern = null;
+try {
+  if (process.env.PREVIEW_ORIGIN_REGEX?.trim()) previewOriginPattern = new RegExp(process.env.PREVIEW_ORIGIN_REGEX.trim());
+} catch {
+  console.warn("PREVIEW_ORIGIN_REGEX is not a valid pattern; ignoring it");
+}
+const corsOrigin = clientOrigin === "*" || !previewOriginPattern
+  ? clientOrigin
+  : (origin, callback) => callback(null, !origin || origin === clientOrigin || previewOriginPattern.test(origin));
 const io = new Server(server, {
-  cors: { origin: clientOrigin, credentials: true },
+  cors: { origin: corsOrigin, credentials: true },
 });
 
 app.disable("x-powered-by");
@@ -67,7 +78,7 @@ io.use(async (socket, next) => {
   next();
 });
 
-app.use(cors({ origin: clientOrigin, credentials: true }));
+app.use(cors({ origin: corsOrigin, credentials: true }));
 
 // Capture the raw request body alongside the parsed JSON — the WhatsApp
 // webhook needs the exact original bytes to verify Meta's signature header,
