@@ -1,5 +1,7 @@
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
-import { ArrowLeft } from "lucide-react";
+import { useEffect, useRef } from "react";
+import { ArrowLeft, ChevronRight, ShoppingBag } from "lucide-react";
+import { useCurrentCrumbs } from "../context/BreadcrumbContext";
 import { useCart } from "../context/CartContext";
 import { useAuth } from "../context/AuthContext";
 import NotificationBell from "./NotificationBell";
@@ -175,22 +177,72 @@ function TopBar({ tabs, current }) {
   );
 }
 
-function BackBar({ title }) {
+// Steps of a purchase or a check: just the title and the bell, nothing to wander off to.
+const FLOW_PREFIXES = ["/checkout", "/payment", "/order-success", "/stock-check", "/stock-request", "/verify-email", "/track-order"];
+
+function CartLink() {
+  const { totalItems: cartCount } = useCart();
+  return (
+    <Link to="/cart" aria-label={cartCount ? `Cart, ${cartCount} items` : "Cart"} className="relative shrink-0 w-10 h-10 rounded-full bg-mall-800 text-cream flex items-center justify-center hover:bg-mall-700 transition">
+      <ShoppingBag size={19} aria-hidden="true" />
+      {cartCount > 0 ? (
+        <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-mall-accent text-mall-900 text-[10px] font-bold flex items-center justify-center">{cartCount > 99 ? "99+" : cartCount}</span>
+      ) : null}
+    </Link>
+  );
+}
+
+// Mall > Floor 2 > Oraimo. Each step goes up one level; the arrow goes back to
+// where you just were. Scrolls sideways on narrow screens, ending on the current page.
+function CrumbTrail({ crumbs }) {
+  const ref = useRef(null);
+  const key = crumbs.map((c) => c.label).join("|");
+  useEffect(() => {
+    const el = ref.current;
+    if (el) el.scrollLeft = el.scrollWidth;
+  }, [key]);
+  if (!crumbs.length) return null;
+  return (
+    <nav aria-label="Breadcrumb" ref={ref} className="max-w-6xl mx-auto px-4 md:px-6 pb-2.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <ol className="flex items-center gap-1.5 text-[13px] whitespace-nowrap w-max">
+        {crumbs.map((crumb, i) => {
+          const last = i === crumbs.length - 1;
+          return (
+            <li key={`${crumb.label}-${i}`} className="flex items-center gap-1.5">
+              {i > 0 ? <ChevronRight size={13} aria-hidden="true" className="text-cream/30" /> : null}
+              {last || !crumb.to ? (
+                <span aria-current={last ? "page" : undefined} className={`${last ? "text-mall-accent font-medium" : "text-cream/60"} max-w-[14rem] truncate`}>{crumb.label}</span>
+              ) : (
+                <Link to={crumb.to} className="text-cream/60 hover:text-cream max-w-[10rem] truncate">{crumb.label}</Link>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+    </nav>
+  );
+}
+
+function BackBar({ title, flow }) {
   const navigate = useNavigate();
+  const crumbs = useCurrentCrumbs();
   function goBack() {
     if (window.history.state && window.history.state.idx > 0) navigate(-1);
     else navigate("/");
   }
   return (
     <header className="sticky top-0 z-40 bg-mall-900 border-b border-cream/10">
-      <div className="max-w-6xl mx-auto px-4 md:px-6 py-2.5 flex items-center gap-3">
+      <div className="max-w-6xl mx-auto px-3 md:px-6 py-2 flex items-center gap-2">
         <button type="button" onClick={goBack} aria-label="Back" className="shrink-0 w-10 h-10 rounded-full bg-mall-800 text-cream flex items-center justify-center hover:bg-mall-700 transition">
           <ArrowLeft size={20} aria-hidden="true" />
         </button>
-        {title ? <p className="font-display text-[19px] font-semibold leading-tight truncate">{title}</p> : null}
+        {flow && title ? <p className="font-display text-[19px] font-semibold leading-tight truncate ml-1">{title}</p> : null}
         <div className="flex-1" />
+        {flow ? null : <SearchBox compact />}
+        {flow ? null : <CartLink />}
         <UserSlot />
       </div>
+      {flow ? null : crumbs.length ? <CrumbTrail crumbs={crumbs} /> : title ? <p className="max-w-6xl mx-auto px-4 md:px-6 pb-2.5 text-[13px] text-mall-accent font-medium">{title}</p> : null}
     </header>
   );
 }
@@ -206,7 +258,7 @@ export default function AppShell({ children, footer }) {
     <div className="min-h-screen bg-mall-900 text-cream md:flex">
       <Rail tabs={tabs} current={current} />
       <div className="flex-1 min-w-0 flex flex-col">
-        {isDetail ? <BackBar title={title} /> : <TopBar tabs={tabs} current={current} />}
+        {isDetail ? <BackBar title={title} flow={startsWithAny(pathname, FLOW_PREFIXES)} /> : <TopBar tabs={tabs} current={current} />}
         {children}
         {showsFooter(pathname) ? footer : null}
       </div>

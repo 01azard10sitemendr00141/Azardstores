@@ -25,7 +25,7 @@ function writeRecent(list) {
 // The search bar in the top bar. Tapping it does not open a new page: the bar
 // turns into a typing box right here, and recent searches, popular categories
 // and product suggestions flow underneath as you type.
-export default function SearchBox({ className = "" }) {
+export default function SearchBox({ className = "", compact = false }) {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
@@ -105,6 +105,23 @@ export default function SearchBox({ className = "" }) {
 
   const barClass = "flex h-11 w-full rounded-full text-sm items-center gap-2.5 text-left";
 
+  // compact: a round icon button inside a sticky header. Open, the bar covers
+  // the header row and the suggestions hang under the header.
+  const anchor = compact ? "" : "md:relative";
+
+  if (!open && compact) {
+    return (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        aria-label="Search the mall"
+        className={`${className} shrink-0 w-10 h-10 rounded-full bg-mall-800 text-cream flex items-center justify-center hover:bg-mall-700 transition`}
+      >
+        <Search size={19} aria-hidden="true" />
+      </button>
+    );
+  }
+
   if (!open) {
     return (
       <div className={`${className} md:relative`}>
@@ -122,14 +139,14 @@ export default function SearchBox({ className = "" }) {
   }
 
   return (
-    <div className={`${className} md:relative`}>
+    <div className={`${compact ? "" : className} ${anchor}`}>
       {/* Blurs the page behind; the header and this bar stay where they are. */}
       <div aria-hidden="true" onMouseDown={close} onTouchStart={close} className="fixed inset-0 -z-10 bg-mall-900/30 backdrop-blur-sm" />
 
       <form
         role="search"
         onSubmit={(e) => { e.preventDefault(); runSearch(query); }}
-        className={`${barClass} px-4 bg-mall-800 ring-1 ring-mall-accent/60`}
+        className={`${barClass} px-4 bg-mall-800 ring-1 ring-mall-accent/60 ${compact ? "absolute left-3 right-3 top-2 z-20 w-auto md:left-auto md:right-6 md:w-[28rem]" : ""}`}
       >
         <Search size={18} aria-hidden="true" className="shrink-0 text-cream/60" />
         <input
@@ -150,7 +167,7 @@ export default function SearchBox({ className = "" }) {
         </button>
       </form>
 
-      <div className="absolute left-3 right-3 top-full mt-2 md:left-0 md:right-0 max-h-[60vh] overflow-y-auto rounded-2xl border border-cream/10 bg-mall-800 p-3 shadow-xl">
+      <div className={`absolute left-3 right-3 top-full mt-2 ${compact ? "md:left-auto md:right-6 md:w-[28rem]" : "md:left-0 md:right-0"} z-20 max-h-[60vh] overflow-y-auto rounded-2xl border border-cream/10 bg-mall-800 p-3 shadow-xl`}>
         {!typing ? (
           <>
             {recent.length > 0 ? (

@@ -1,6 +1,7 @@
 const express = require("express");
 const Floor = require("../models/Floor");
 const Shop = require("../models/Shop");
+const Product = require("../models/Product");
 const { protect, requireRole, requirePermission } = require("../middleware/auth");
 const { parseListQuery, escapeRegex } = require("../utils/listQuery");
 
@@ -41,6 +42,33 @@ router.get("/:slug", async (req, res, next) => {
     const floor = await Floor.findOne({ slug: req.params.slug });
     if (!floor) return res.status(404).json({ message: "Floor not found" });
     res.json(floor);
+  } catch (err) {
+    next(err);
+  }
+});
+
+// GET /api/floors/:slug/categories - public. The categories that actually have
+// published products in this floor's active shops, most products first.
+router.get("/:slug/categories", async (req, res, next) => {
+  try {
+    const floor = await Floor.findOne({ slug: req.params.slug }).select("_id");
+    if (!floor) return res.status(404).json({ message: "Floor not found" });
+    const shopIds = await Shop.find({ floor: floor._id, isActive: true }).distinct("_id");
+    if (!shopIds.length) return res.json([]);
+    const rows = await Product.aggregate([
+      {
+        $match: {
+          isActive: true,
+          $or: [{ status: "published" }, { status: { $exists: false } }],
+          category: { $type: "string", $ne: "" },
+          shop: { $in: shopIds },
+        },
+      },
+      { $group: { _id: "$category", count: { $sum: 1 } } },
+      { $sort: { count: -1, _id: 1 } },
+      { $limit: 12 },
+    ]);
+    res.json(rows.map((row) => ({ name: row._id, count: row.count })));
   } catch (err) {
     next(err);
   }

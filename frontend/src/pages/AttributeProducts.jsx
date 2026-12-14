@@ -88,8 +88,7 @@ export default function AttributeProducts({ attribute, parentAttribute, label })
 
         {/* Breadcrumbs */}
         <Breadcrumbs crumbs={[
-          { label: "Home", to: "/" },
-          { label: "Directory", to: "/directory" },
+          { label: "Mall", to: "/directory" },
           ...(parentAttribute && decodedParent ? [{ label: decodedParent, to: `/categories/${encodeURIComponent(decodedParent)}` }] : []),
           { label: decoded },
         ]} />

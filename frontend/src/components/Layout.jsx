@@ -1,6 +1,7 @@
 import { useLocation } from "react-router-dom";
 import AppShell, { isAuthPath } from "./AppShell";
 import Footer from "./Footer";
+import { BreadcrumbProvider } from "../context/BreadcrumbContext";
 import { useSettings } from "../context/SettingsContext";
 
 export default function Layout({ children }) {
@@ -25,9 +26,11 @@ export default function Layout({ children }) {
   }
 
   return (
-    <AppShell footer={<Footer />}>
-      {banner}
-      <main className="flex-1">{children}</main>
-    </AppShell>
+    <BreadcrumbProvider>
+      <AppShell footer={<Footer />}>
+        {banner}
+        <main className="flex-1">{children}</main>
+      </AppShell>
+    </BreadcrumbProvider>
   );
 }

@@ -289,9 +289,9 @@ export default function Product() {
 
         {/* Breadcrumbs */}
         <Breadcrumbs crumbs={[
-          { label: "Home", to: "/" },
-          ...(product.shop?.floor ? [{ label: `Floor ${product.shop.floor.floorNumber}: ${product.shop.floor.name}`, to: `/floor/${product.shop.floor.slug}` }] : []),
-          ...(product.shop ? [{ label: `Shop #${product.shop.shopNumber}: ${product.shop.name}`, to: `/shop/${product.shop.slug}` }] : []),
+          { label: "Mall", to: "/directory" },
+          ...(product.shop?.floor ? [{ label: `Floor ${product.shop.floor.floorNumber}`, to: `/floor/${product.shop.floor.slug}` }] : []),
+          ...(product.shop ? [{ label: product.shop.name, to: `/shop/${product.shop.slug}` }] : []),
           { label: product.name },
         ]} />
 

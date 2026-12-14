@@ -228,9 +228,9 @@ export default function Shop() {
 
         {/* Breadcrumbs */}
         <Breadcrumbs crumbs={[
-          { label: "Mall Directory", to: "/directory" },
-          ...(shop.floor ? [{ label: `Floor ${shop.floor.floorNumber}: ${shop.floor.name}`, to: `/floor/${shop.floor.slug}` }] : []),
-          { label: `Shop #${shop.shopNumber}: ${shop.name}` },
+          { label: "Mall", to: "/directory" },
+          ...(shop.floor ? [{ label: `Floor ${shop.floor.floorNumber}`, to: `/floor/${shop.floor.slug}` }] : []),
+          { label: shop.name },
         ]} />
 
         {/* ── Shop identity ──────────────────────────────────────────── */}
