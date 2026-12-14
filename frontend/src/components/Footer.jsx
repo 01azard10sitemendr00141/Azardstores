@@ -122,7 +122,7 @@ export default function Footer() {
 
         <div className="col-span-2 md:col-span-3 lg:col-span-1">
           <h3 className="mb-4 font-mono-tag text-[11px] uppercase tracking-widest text-mall-accent">Visit us</h3>
-          <div className="grid grid-cols-2 gap-x-4 gap-y-5 text-sm text-cream/70 md:grid-cols-4 lg:grid-cols-1">
+          <div className="grid grid-cols-2 gap-x-4 gap-y-5 text-sm text-cream/70 md:max-w-xl lg:max-w-none lg:grid-cols-1">
             <a href={MAPS_URL} target="_blank" rel="noopener noreferrer" className="flex items-start gap-2.5 transition hover:text-cream">
               <MapPin size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-mall-accent" />
               <span><span className="mb-1 block font-semibold text-cream">Address</span>Dominion Expo Centre<br />Tom Mboya Street, Nairobi<br /><span className="text-mall-accent">Get directions</span></span>

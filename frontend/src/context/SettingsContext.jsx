@@ -7,7 +7,7 @@ import api from "../api/client";
 // empty — it just behaves exactly as it did before this existed.
 const DEFAULT_SETTINGS = {
   whatsappNumber: "254140122685",
-  contactEmail: "hello@azardstores.co.ke",
+  contactEmail: "hello@azardstores.com",
   deliveryFee: 0,
   freeDeliveryThreshold: 0,
   deliveryCounties: ["Nairobi"],
