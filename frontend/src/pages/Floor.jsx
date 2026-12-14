@@ -73,7 +73,7 @@ export default function Floor() {
       if (res.data.isActive === false) return null;
       // Extras: the page still works if these fail.
       api.get(`/floors/${slug}/categories`).then((r) => { if (active) setCategories(Array.isArray(r.data) ? r.data : []); }).catch(() => {});
-      api.get("/products", { params: { floor: slug, limit: 6 } }).then((r) => {
+      api.get("/products", { params: { floor: slug, limit: 10 } }).then((r) => {
         const list = Array.isArray(r.data) ? r.data : r.data?.products || [];
         if (active) setProducts(list);
       }).catch(() => {});

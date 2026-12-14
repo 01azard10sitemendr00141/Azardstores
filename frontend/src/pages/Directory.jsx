@@ -28,7 +28,7 @@ export default function Directory() {
     api.get("/categories", { timeout: 10_000 }).then((res) => {
       if (active) setCategories(Array.isArray(res.data) ? res.data.slice(0, 14) : []);
     }).catch(() => {});
-    api.get("/products", { params: { sort: "createdAt", order: "desc", limit: 6 }, timeout: 10_000 }).then((res) => {
+    api.get("/products", { params: { sort: "createdAt", order: "desc", limit: 10 }, timeout: 10_000 }).then((res) => {
       const list = Array.isArray(res.data) ? res.data : res.data?.products || [];
       if (active) setProducts(list);
     }).catch(() => {});
