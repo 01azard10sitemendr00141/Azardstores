@@ -182,7 +182,9 @@ export function AuthProvider({ children }) {
   // identifier is a phone number or an email.
   async function login(identifier, password) {
     const guestWishlist = user ? [] : getWishlist();
-    const res = await api.post("/auth/login", { identifier, password });
+    // An email is also sent as "email" so the older server (before phone login was deployed) still accepts it.
+    const body = String(identifier).includes("@") ? { identifier, email: String(identifier).trim(), password } : { identifier, password };
+    const res = await api.post("/auth/login", body);
     if (user) clearLocalWishlistWithoutSync();
     setSessionToken(res.data.token);
     activeWishlistUserId.current = String(res.data.user._id || res.data.user.id);
