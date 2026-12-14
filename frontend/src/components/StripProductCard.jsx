@@ -20,7 +20,7 @@ function WhatsAppIcon({ size = 13 }) {
 }
 
 // ─── Wishlist helpers ─────────────────────────────────────────────────────────
-export default function StripProductCard({ product, size = "default", priority = false }) {
+export default function StripProductCard({ product, size = "default", priority = false, fluid = false }) {
   const isLarge = size === "large";
   const navigate = useNavigate();
   const { addItem, items } = useCart();
@@ -83,7 +83,7 @@ export default function StripProductCard({ product, size = "default", priority =
   }
 
   return (
-    <article className={`group relative shrink-0 ${isLarge ? "w-[76vw] max-w-[19rem] sm:w-64 md:w-72 border border-cream/10" : "w-36 sm:w-40 md:w-44"} overflow-hidden rounded-xl bg-mall-800 transition flex flex-col hover:ring-2 hover:ring-mall-accent`}>
+    <article className={`group relative shrink-0 ${isLarge ? "w-[76vw] max-w-[19rem] sm:w-64 md:w-72 border border-cream/10" : fluid ? "w-full" : "w-36 sm:w-40 md:w-44"} overflow-hidden rounded-xl bg-mall-800 transition flex flex-col hover:ring-2 hover:ring-mall-accent`}>
       {/* ── Image ─────────────────────────────────────────────────── */}
       <div className="aspect-square overflow-hidden bg-mall-700 relative">
         <Link to={`/product/${product.slug}`} aria-label={`View ${product.name}`} className="absolute inset-0 z-0">
