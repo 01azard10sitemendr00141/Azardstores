@@ -9,23 +9,24 @@ import ProductGrid from "../components/ProductGrid";
 import { updatePageMetadata } from "../utils/updatePageMetadata";
 
 
-// A shop as a plain row: logo, name, one line, arrow.
-function ShopRow({ shop }) {
+// A shop as a photo tile: banner or logo fills it, name over the bottom.
+function ShopTile({ shop }) {
   const closed = shop.status === "closed";
+  const picture = shop.banner || shop.logo;
   return (
-    <li className="border-b border-cream/10">
-      <Link to={`/shop/${shop.slug}`} className="group flex items-center gap-4 py-3.5">
-        <span className="w-12 h-12 shrink-0 rounded-full bg-mall-800 overflow-hidden flex items-center justify-center text-mall-accent">
-          {shop.logo || shop.banner ? (
-            <img src={shop.logo || shop.banner} alt="" loading="lazy" decoding="async" onError={(e) => e.currentTarget.remove()} className="w-full h-full object-cover" />
-          ) : <Store size={20} aria-hidden="true" />}
+    <li>
+      <Link to={`/shop/${shop.slug}`} className="group relative block aspect-[4/3] overflow-hidden rounded-2xl bg-mall-800">
+        {picture ? (
+          <img src={picture} alt="" loading="lazy" decoding="async" onError={(e) => e.currentTarget.remove()} className={`absolute inset-0 h-full w-full object-cover transition duration-500 group-hover:scale-105 ${closed ? "grayscale opacity-60" : ""}`} />
+        ) : (
+          <span className="absolute inset-0 flex items-center justify-center text-mall-accent/40"><Store size={48} aria-hidden="true" /></span>
+        )}
+        <span className="absolute inset-0 bg-gradient-to-t from-mall-900/90 via-mall-900/10 to-transparent" />
+        <span className="absolute left-3 right-3 bottom-3">
+          <span className="block font-display text-lg leading-tight text-cream truncate">{shop.name}</span>
+          {shop.description ? <span className="block text-xs text-cream/70 truncate">{shop.description}</span> : null}
         </span>
-        <span className="min-w-0 flex-1">
-          <span className="block font-display text-lg text-cream group-hover:text-mall-accent transition truncate">{shop.name}</span>
-          {shop.description ? <span className="block text-sm text-cream/50 truncate">{shop.description}</span> : null}
-        </span>
-        {closed ? <span className="font-mono-tag text-[10px] uppercase text-cream/50 shrink-0">Closed</span> : null}
-        <ChevronRight size={18} aria-hidden="true" className="text-cream/30 shrink-0 group-hover:text-mall-accent transition" />
+        {closed ? <span className="absolute top-2.5 right-2.5 rounded-full bg-mall-900/70 px-2.5 py-1 text-[11px] text-cream/80 backdrop-blur-sm">Closed</span> : null}
       </Link>
     </li>
   );
@@ -116,19 +117,24 @@ export default function Floor() {
         { label: "Mall", to: "/directory" },
         { label: `Floor ${floor.floorNumber}` },
       ]} />
-      <div className="max-w-6xl mx-auto px-4 md:px-6 py-6 md:py-10 space-y-9 md:space-y-12">
-        <header className="flex items-center gap-4">
-          <span className="w-14 h-14 md:w-16 md:h-16 shrink-0 rounded-full bg-mall-800 text-mall-accent flex items-center justify-center">
-            <FloorIcon floorNumber={floor.floorNumber} size={26} />
-          </span>
-          <div className="min-w-0">
+      <div className="max-w-6xl mx-auto md:px-6 md:pt-6">
+        <header className="relative overflow-hidden bg-mall-800 aspect-[16/9] sm:aspect-[21/9] lg:aspect-[3/1] md:rounded-3xl flex items-end">
+          {floor.image ? (
+            <img src={floor.image} alt="" decoding="async" onError={(e) => e.currentTarget.remove()} className="absolute inset-0 h-full w-full object-cover" />
+          ) : (
+            <span className="absolute inset-0 flex items-center justify-center text-mall-accent/30"><FloorIcon floorNumber={floor.floorNumber} size={96} /></span>
+          )}
+          <span className="absolute inset-0 bg-gradient-to-t from-mall-900 via-mall-900/40 to-transparent" />
+          <div className="relative p-5 md:p-8">
             <p className="font-mono-tag text-[11px] uppercase tracking-widest text-mall-accent">Floor {floor.floorNumber}</p>
-            <h1 className="font-display text-3xl md:text-4xl text-cream leading-tight">{floor.name}</h1>
-            <p className="text-sm text-cream/50 mt-0.5">
+            <h1 className="font-display text-3xl md:text-5xl text-cream leading-tight">{floor.name}</h1>
+            <p className="text-sm md:text-base text-cream/70 mt-1">
               {shops.length} {shops.length === 1 ? "shop" : "shops"}{openShops.length > 0 ? ` · ${openShops.length} open now` : ""}
             </p>
           </div>
         </header>
+      </div>
+      <div className="max-w-6xl mx-auto px-4 md:px-6 py-7 md:py-10 space-y-9 md:space-y-12">
 
         {categories.length > 0 ? (
           <section aria-label="Categories on this floor">
@@ -138,7 +144,7 @@ export default function Floor() {
         ) : null}
 
         <section aria-label="Shops">
-          <h2 className="font-display text-xl md:text-2xl text-cream mb-1">Shops</h2>
+          <h2 className="font-display text-xl md:text-2xl text-cream mb-3">Shops</h2>
           {floor.isActive === false ? (
             <p className="py-6 text-cream/50 text-sm">This floor is closed for now.</p>
           ) : shopsLoadError ? (
@@ -146,8 +152,8 @@ export default function Floor() {
           ) : orderedShops.length === 0 ? (
             <p className="py-6 text-cream/50 text-sm">No shops on this floor yet.</p>
           ) : (
-            <ul className="md:grid md:grid-cols-2 md:gap-x-10">
-              {orderedShops.map((shop) => <ShopRow key={shop._id} shop={shop} />)}
+            <ul className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4 lg:grid-cols-4">
+              {orderedShops.map((shop) => <ShopTile key={shop._id} shop={shop} />)}
             </ul>
           )}
         </section>

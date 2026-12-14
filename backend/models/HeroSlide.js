@@ -13,6 +13,7 @@ const heroSlideSchema = new mongoose.Schema(
     isActive: { type: Boolean, default: false, index: true },
     startsAt: { type: Date, default: null },
     endsAt: { type: Date, default: null },
+    placement: { type: String, enum: ["home", "mall"], default: "home", index: true },
     order: { type: Number, default: 0, index: true },
   },
   { timestamps: true }

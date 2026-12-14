@@ -20,6 +20,7 @@ function validateSlide(body) {
   if (!/^\/(?:$|directory(?:[/?#]|$)|search(?:[/?#]|$)|how-it-works(?:[/?#]|$)|delivery(?:[/?#]|$)|contact(?:[/?#]|$)|faq(?:[/?#]|$)|returns(?:[/?#]|$)|collection\/|shop\/|floor\/|product\/)/i.test(path) || /^\/admin(?:[/?#]|$)/i.test(path)) {
     return "Choose a valid store page for the button.";
   }
+  if (body.placement !== undefined && !["home", "mall"].includes(body.placement)) return "Choose where this campaign shows: Home or Mall.";
   if (!["image", "video"].includes(mediaType)) return "Choose an image or video background.";
   const media = typeof mediaUrl === "string" ? mediaUrl.trim() : "";
   if (!validMedia(media)) {
@@ -58,17 +59,23 @@ function slideFields(body) {
     posterUrl: String(body.posterUrl || "").trim(),
     altText: String(body.altText || "").trim(),
     isActive: body.isActive === true,
+    placement: body.placement === "mall" ? "mall" : "home",
     startsAt: body.startsAt ? new Date(body.startsAt) : null,
     endsAt: body.endsAt ? new Date(body.endsAt) : null,
   };
 }
 
 // Public homepage feed: only currently active and in-window campaign slides.
-router.get("/", async (_req, res, next) => {
+router.get("/", async (req, res, next) => {
   try {
     const now = new Date();
+    // ?placement=mall for the Mall banner; anything else is the homepage (older slides have no placement).
+    const placementFilter = req.query.placement === "mall"
+      ? { placement: "mall" }
+      : { $or: [{ placement: "home" }, { placement: { $exists: false } }] };
     const slides = await HeroSlide.find({
       isActive: true,
+      ...placementFilter,
       $and: [
         { $or: [{ startsAt: null }, { startsAt: { $exists: false } }, { startsAt: { $lte: now } }] },
         { $or: [{ endsAt: null }, { endsAt: { $exists: false } }, { endsAt: { $gt: now } }] },

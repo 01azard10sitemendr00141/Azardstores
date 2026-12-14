@@ -1,10 +1,9 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { ChevronRight } from "lucide-react";
 import api from "../api/client";
 import FloorIcon from "../components/FloorIcon";
-import CategoryChips from "../components/CategoryChips";
 import ProductGrid from "../components/ProductGrid";
+import MallBanner from "../components/MallBanner";
 
 function SectionTitle({ children }) {
   return <h2 className="font-display text-xl md:text-2xl text-cream mb-3">{children}</h2>;
@@ -51,16 +50,24 @@ export default function Directory() {
 
   return (
     <div className="bg-mall-900">
-      <div className="max-w-6xl mx-auto px-4 md:px-6 py-6 md:py-10 space-y-9 md:space-y-12">
-        <header>
-          <h1 className="font-display text-3xl md:text-4xl text-cream">The mall</h1>
-          <p className="mt-1.5 text-cream/60 md:text-lg">Explore and find exactly what you need.</p>
-        </header>
-
+      <h1 className="sr-only">The mall</h1>
+      <div className="max-w-6xl mx-auto md:px-6 md:pt-6"><MallBanner /></div>
+      <div className="max-w-6xl mx-auto px-4 md:px-6 py-7 md:py-10 space-y-9 md:space-y-12">
         {categories.length > 0 ? (
           <section aria-label="Categories">
             <SectionTitle>What are you looking for?</SectionTitle>
-            <CategoryChips items={categories} />
+            <ul className="flex gap-4 overflow-x-auto md:flex-wrap md:overflow-visible md:gap-6 -mx-4 px-4 md:mx-0 md:px-0 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              {categories.map((c) => (
+                <li key={c._id || c.name} className="shrink-0 w-[72px] md:w-24">
+                  <Link to={`/categories/${encodeURIComponent(c.name)}`} className="group flex flex-col items-center gap-2 text-center">
+                    <span className="w-16 h-16 md:w-20 md:h-20 rounded-full bg-mall-800 ring-1 ring-cream/10 group-hover:ring-mall-accent transition flex items-center justify-center font-display text-2xl md:text-3xl text-mall-accent overflow-hidden">
+                      {c.image ? <img src={c.image} alt="" loading="lazy" className="w-full h-full object-cover" /> : String(c.name || "?").charAt(0).toUpperCase()}
+                    </span>
+                    <span className="text-xs md:text-sm text-cream/80 leading-tight line-clamp-2">{c.name}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
           </section>
         ) : null}
 
@@ -74,21 +81,23 @@ export default function Directory() {
               <button type="button" onClick={() => setAttempt((n) => n + 1)} className="text-mall-accent hover:underline">Try again</button>
             </div>
           ) : (
-            <ul className="md:grid md:grid-cols-2 lg:grid-cols-3 md:gap-x-10">
+            <ul className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4 lg:grid-cols-4">
               {floors.map((floor) => {
                 const n = counts[floor._id] || 0;
                 return (
-                  <li key={floor._id} className="border-b border-cream/10">
-                    <Link to={`/floor/${floor.slug}`} className="group flex items-center gap-4 py-4">
-                      <span className="w-10 h-10 shrink-0 rounded-full bg-mall-800 text-mall-accent flex items-center justify-center">
-                        <FloorIcon floorNumber={floor.floorNumber} />
-                      </span>
-                      <span className="min-w-0 flex-1">
+                  <li key={floor._id}>
+                    <Link to={`/floor/${floor.slug}`} className="group relative block aspect-[4/5] overflow-hidden rounded-2xl bg-mall-800">
+                      {floor.image ? (
+                        <img src={floor.image} alt="" loading="lazy" decoding="async" onError={(e) => e.currentTarget.remove()} className="absolute inset-0 h-full w-full object-cover transition duration-500 group-hover:scale-105" />
+                      ) : (
+                        <span className="absolute inset-0 flex items-center justify-center text-mall-accent/40"><FloorIcon floorNumber={floor.floorNumber} size={64} /></span>
+                      )}
+                      <span className="absolute inset-0 bg-gradient-to-t from-mall-900/90 via-mall-900/20 to-transparent" />
+                      <span className="absolute left-3 right-3 bottom-3">
                         <span className="block font-mono-tag text-[10px] uppercase tracking-widest text-mall-accent">Floor {floor.floorNumber}</span>
-                        <span className="block font-display text-lg text-cream group-hover:text-mall-accent transition truncate">{floor.name}</span>
+                        <span className="block font-display text-lg md:text-xl leading-tight text-cream">{floor.name}</span>
                       </span>
-                      <span className="text-xs text-cream/50 shrink-0">{n} {n === 1 ? "shop" : "shops"}</span>
-                      <ChevronRight size={18} aria-hidden="true" className="text-cream/30 shrink-0 group-hover:text-mall-accent transition" />
+                      <span className="absolute top-2.5 right-2.5 rounded-full bg-mall-900/70 px-2.5 py-1 text-[11px] text-cream backdrop-blur-sm">{n} {n === 1 ? "shop" : "shops"}</span>
                     </Link>
                   </li>
                 );
