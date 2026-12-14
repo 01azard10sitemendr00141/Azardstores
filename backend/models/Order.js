@@ -144,7 +144,28 @@ const orderSchema = new Schema(
     deliveryInstructions: { type: String, default: "" },
     deliveryCounty: { type: String, default: "", trim: true, maxlength: 100 },
     deliveryTown: { type: String, default: "", trim: true, maxlength: 100 },
-    deliveryArea: { type: String, enum: ["nairobi-cbd", "nairobi-direct", "other"], default: "other" },
+    deliveryArea: { type: String, enum: ["nairobi-cbd", "nairobi-direct", "other", "pickup"], default: "other" },
+    // Pickup zone orders only. See utils/pickup.js for the rules.
+    pickup: {
+      depositPercent: { type: Number, default: 50 },
+      payInFull: { type: Boolean, default: false },
+      paidAt: { type: Date, default: null },
+      collectBy: { type: Date, default: null },
+      extension: {
+        status: { type: String, enum: ["none", "requested", "approved", "declined"], default: "none" },
+        reason: { type: String, default: "", trim: true, maxlength: 500 },
+        requestedAt: { type: Date, default: null },
+        decidedAt: { type: Date, default: null },
+        decidedBy: { type: Schema.Types.ObjectId, ref: "User", default: null },
+        decisionNote: { type: String, default: "", trim: true, maxlength: 500 },
+      },
+      balanceRecordedAt: { type: Date, default: null },
+      balanceMethod: { type: String, enum: ["", "cash", "mpesa"], default: "" },
+      balanceRecordedBy: { type: Schema.Types.ObjectId, ref: "User", default: null },
+      collectedAt: { type: Date, default: null },
+      collectedBy: { type: Schema.Types.ObjectId, ref: "User", default: null },
+      expiredAt: { type: Date, default: null },
+    },
     deliveryRoute: {
       serviceType: { type: String, enum: ["direct", "parcel"], default: "parcel" },
       carrier: { type: String, default: "" },
@@ -234,10 +255,20 @@ const orderSchema = new Schema(
     mpesaCheckoutRequestId: { type: String, default: "", index: true },
     mpesaStatusQueriedAt: { type: Date, default: null },
     paymentInitiationAt: { type: Date, default: null },
-    paystackReference: { type: String, default: "", index: true },
+    paystackReference: { type: String, default: "" },
     paystackStatusQueriedAt: { type: Date, default: null },
   },
   { timestamps: true }
 );
+
+// A Paystack reference identifies one payment. The database refuses a second
+// order with the same reference, so a replayed or mistaken reference can never
+// be attached to two orders. Orders with no reference yet are left out.
+orderSchema.index(
+  { paystackReference: 1 },
+  { unique: true, partialFilterExpression: { paystackReference: { $type: "string", $gt: "" } } }
+);
+// Webhooks and the payment return page look orders up by any attempt reference.
+orderSchema.index({ "paymentAttempts.reference": 1 });
 
 module.exports = mongoose.model("Order", orderSchema);

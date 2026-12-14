@@ -1,7 +1,7 @@
 const express = require("express");
 const Category = require("../models/Category");
 const Product = require("../models/Product");
-const { protect, requireRole } = require("../middleware/auth");
+const { protect, requireRole, requirePermission } = require("../middleware/auth");
 
 const router = express.Router();
 
@@ -27,7 +27,7 @@ router.get("/", async (req, res, next) => {
 });
 
 // POST /api/categories - admin only. body: { name }
-router.post("/", protect, requireRole("admin"), async (req, res, next) => {
+router.post("/", protect, requirePermission("store"), async (req, res, next) => {
   try {
     const parsed = readName(req.body, "Category name");
     if (parsed.error) return res.status(400).json({ message: parsed.error });
@@ -45,7 +45,7 @@ router.post("/", protect, requireRole("admin"), async (req, res, next) => {
 });
 
 // PUT /api/categories/:id - admin only. body: { name }
-router.put("/:id", protect, requireRole("admin"), async (req, res, next) => {
+router.put("/:id", protect, requirePermission("store"), async (req, res, next) => {
   try {
     const parsed = readName(req.body, "Category name");
     if (parsed.error) return res.status(400).json({ message: parsed.error });
@@ -78,8 +78,33 @@ router.put("/:id", protect, requireRole("admin"), async (req, res, next) => {
   }
 });
 
+// PUT /api/categories/:id/image - admin only. body: { image } (https link, a path on this store, or "" to remove).
+// Separate from rename because renaming is blocked while products use the category.
+router.put("/:id/image", protect, requirePermission("store"), async (req, res, next) => {
+  try {
+    const image = typeof req.body?.image === "string" ? req.body.image.trim() : null;
+    if (image === null || image.length > 1000) return res.status(400).json({ message: "Send the picture link as text." });
+    if (image) {
+      let ok = false;
+      if (image.startsWith("/")) ok = !image.startsWith("//") && !image.includes("\\");
+      else {
+        try {
+          const url = new URL(image);
+          ok = url.protocol === "https:" && Boolean(url.hostname) && !url.username && !url.password;
+        } catch { ok = false; }
+      }
+      if (!ok) return res.status(400).json({ message: "Use a secure https link to the picture." });
+    }
+    const category = await Category.findByIdAndUpdate(req.params.id, { image }, { new: true });
+    if (!category) return res.status(404).json({ message: "Category not found" });
+    res.json(category);
+  } catch (err) {
+    next(err);
+  }
+});
+
 // DELETE /api/categories/:id - admin only
-router.delete("/:id", protect, requireRole("admin"), async (req, res, next) => {
+router.delete("/:id", protect, requirePermission("store"), async (req, res, next) => {
   try {
     const category = await Category.findById(req.params.id);
     if (!category) return res.status(404).json({ message: "Category not found" });
@@ -98,7 +123,7 @@ router.delete("/:id", protect, requireRole("admin"), async (req, res, next) => {
 });
 
 // POST /api/categories/:id/subcategories - admin only. body: { name }
-router.post("/:id/subcategories", protect, requireRole("admin"), async (req, res, next) => {
+router.post("/:id/subcategories", protect, requirePermission("store"), async (req, res, next) => {
   try {
     const parsed = readName(req.body, "Subcategory name");
     if (parsed.error) return res.status(400).json({ message: parsed.error });
@@ -121,7 +146,7 @@ router.post("/:id/subcategories", protect, requireRole("admin"), async (req, res
 });
 
 // PUT /api/categories/:id/subcategories/:subId - admin only. body: { name }
-router.put("/:id/subcategories/:subId", protect, requireRole("admin"), async (req, res, next) => {
+router.put("/:id/subcategories/:subId", protect, requirePermission("store"), async (req, res, next) => {
   try {
     const parsed = readName(req.body, "Subcategory name");
     if (parsed.error) return res.status(400).json({ message: parsed.error });
@@ -155,7 +180,7 @@ router.put("/:id/subcategories/:subId", protect, requireRole("admin"), async (re
 });
 
 // DELETE /api/categories/:id/subcategories/:subId - admin only
-router.delete("/:id/subcategories/:subId", protect, requireRole("admin"), async (req, res, next) => {
+router.delete("/:id/subcategories/:subId", protect, requirePermission("store"), async (req, res, next) => {
   try {
     const category = await Category.findById(req.params.id);
     if (!category) return res.status(404).json({ message: "Category not found" });

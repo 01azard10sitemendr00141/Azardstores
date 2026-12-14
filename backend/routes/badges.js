@@ -1,6 +1,6 @@
 const express = require("express");
 const Badge = require("../models/Badge");
-const { protect, requireRole } = require("../middleware/auth");
+const { protect, requireRole, requirePermission } = require("../middleware/auth");
 const { makeSlug } = require("../utils/slug");
 
 const router = express.Router();
@@ -18,7 +18,7 @@ router.get("/", async (req, res, next) => {
 });
 
 // POST /api/badges - admin only.
-router.post("/", protect, requireRole("admin"), async (req, res, next) => {
+router.post("/", protect, requirePermission("store"), async (req, res, next) => {
   try {
     const { chipLabel, sectionHeading, sectionTag, icon } = req.body;
     if (!chipLabel || !chipLabel.trim() || !sectionHeading || !sectionHeading.trim()) {
@@ -48,7 +48,7 @@ router.post("/", protect, requireRole("admin"), async (req, res, next) => {
 
 // PUT /api/badges/:id - admin only. `slug` is deliberately not editable here
 // — see the model comment for why.
-router.put("/:id", protect, requireRole("admin"), async (req, res, next) => {
+router.put("/:id", protect, requirePermission("store"), async (req, res, next) => {
   try {
     const badge = await Badge.findById(req.params.id);
     if (!badge) return res.status(404).json({ message: "Badge not found" });
@@ -75,7 +75,7 @@ router.put("/:id", protect, requireRole("admin"), async (req, res, next) => {
 // PATCH /api/badges/:id/move - admin only. Swaps this badge's order with its
 // immediate neighbor in the given direction — the simplest reliable way to
 // let an admin reorder a short list without a full drag-and-drop endpoint.
-router.patch("/:id/move", protect, requireRole("admin"), async (req, res, next) => {
+router.patch("/:id/move", protect, requirePermission("store"), async (req, res, next) => {
   try {
     const { direction } = req.body;
     if (direction !== "up" && direction !== "down") {
@@ -102,7 +102,7 @@ router.patch("/:id/move", protect, requireRole("admin"), async (req, res, next) 
 
 // DELETE /api/badges/:id - admin only. Non-destructive toward products —
 // see the model comment.
-router.delete("/:id", protect, requireRole("admin"), async (req, res, next) => {
+router.delete("/:id", protect, requirePermission("store"), async (req, res, next) => {
   try {
     const badge = await Badge.findById(req.params.id);
     if (!badge) return res.status(404).json({ message: "Badge not found" });

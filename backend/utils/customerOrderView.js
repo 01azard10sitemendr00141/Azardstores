@@ -21,10 +21,30 @@ function withoutKeys(value, keys) {
   return value;
 }
 
+const { cancelWindowInfo } = require("./cancelWindow");
+const { amountDueOnline, balanceDueAtZone, pickupState, canRequestExtension, isPickup } = require("./pickup");
+
 function customerOrderView(order) {
   if (!order) return order;
   const view = typeof order.toObject === "function" ? order.toObject() : JSON.parse(JSON.stringify(order));
   withoutKeys(view, PRIVATE_ORDER_FIELDS);
+
+  // Pickup zone orders: what to pay online now, what is left for the zone, and
+  // where the order stands against its collection deadline.
+  if (isPickup(order)) {
+    view.pickupSummary = {
+      payOnlineNow: order.paymentStatus === "paid" ? 0 : amountDueOnline(order),
+      payAtZone: balanceDueAtZone(order),
+      state: pickupState(order),
+      canRequestExtension: canRequestExtension(order),
+    };
+  }
+
+  // Lets the order screen show the "cancel within 1 hour" countdown.
+  const cancelWindow = cancelWindowInfo(order);
+  view.cancelWindow = cancelWindow.applies
+    ? { open: cancelWindow.open, closesAt: cancelWindow.closesAt }
+    : null;
 
   if (Array.isArray(view.paymentAttempts)) {
     view.paymentAttempts = view.paymentAttempts.map((attempt) => withoutKeys(attempt, ["phone"]));

@@ -13,6 +13,11 @@ const productSchema = new Schema(
     slug: { type: String, unique: true, sparse: true },
     description: { type: String, default: "" },
     longDescription: { type: String, default: "" },
+    // Formatted description from the admin editor (editor JSON, cleaned on save). longDescription keeps the plain text.
+    longDescriptionDoc: { type: mongoose.Schema.Types.Mixed, default: null },
+    highlights: { type: [String], default: [] },
+    specs: { type: [{ label: { type: String, trim: true }, value: { type: String, trim: true }, _id: false }], default: [] },
+    inTheBox: { type: [String], default: [] },
     // Drafts may be incomplete. Publishing validation requires a positive
     // price before the product is exposed or can be ordered.
     price: { type: Number, min: 0 },

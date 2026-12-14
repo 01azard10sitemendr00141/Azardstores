@@ -1,10 +1,10 @@
 const express = require("express");
 const EmailOutbox = require("../models/EmailOutbox");
-const { protect, requireRole } = require("../middleware/auth");
+const { protect, requireRole, requirePermission } = require("../middleware/auth");
 
 const router = express.Router();
 
-router.get("/email-outbox", protect, requireRole("admin"), async (req, res, next) => {
+router.get("/email-outbox", protect, requirePermission("notifications"), async (req, res, next) => {
   try {
     const [queued, sending, failed, sent, messages] = await Promise.all([
       EmailOutbox.countDocuments({ status: "queued" }),
@@ -23,7 +23,7 @@ router.get("/email-outbox", protect, requireRole("admin"), async (req, res, next
   }
 });
 
-router.post("/email-outbox/:id/retry", protect, requireRole("admin"), async (req, res, next) => {
+router.post("/email-outbox/:id/retry", protect, requirePermission("notifications"), async (req, res, next) => {
   try {
     const email = await EmailOutbox.findOneAndUpdate(
       { _id: req.params.id, status: "failed" },

@@ -2,11 +2,11 @@ const express = require("express");
 const mongoose = require("mongoose");
 const Supplier = require("../models/Supplier");
 const Product = require("../models/Product");
-const { protect, requireRole } = require("../middleware/auth");
+const { protect, requireRole, requirePermission } = require("../middleware/auth");
 const { parseListQuery, escapeRegex } = require("../utils/listQuery");
 
 const router = express.Router();
-router.use(protect, requireRole("admin"));
+router.use(protect, requirePermission("stock"));
 
 router.get("/", async (req, res, next) => {
   try {

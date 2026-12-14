@@ -1,4 +1,6 @@
 const express = require("express");
+const { cancelWindowInfo } = require("../utils/cancelWindow");
+const { amountDueOnline, balanceDueAtZone, isPickup, newPickupTerms, PICKUP_DEFAULT_ADDRESS, collectByDate, depositTarget } = require("../utils/pickup");
 const { body, validationResult } = require("express-validator");
 const Order = require("../models/Order");
 const Product = require("../models/Product");
@@ -6,7 +8,7 @@ const Shop = require("../models/Shop");
 const User = require("../models/User");
 const Settings = require("../models/Settings");
 const StockRequest = require("../models/StockRequest");
-const { protect, requireRole, optionalAuth } = require("../middleware/auth");
+const { protect, requireRole, optionalAuth, requirePermission } = require("../middleware/auth");
 const { sendOrderConfirmationEmail, sendOrderUpdateEmail } = require("../utils/email");
 const { isEmailVerificationLive, isPhoneVerificationLive } = require("../config/verification");
 const { normalizePhone } = require("../utils/normalizePhone");
@@ -165,7 +167,7 @@ router.post(
     body("paymentMethod").optional().isIn(["cod", "mpesa", "paystack", "store_balance"]).withMessage("Invalid payment method"),
     body("storeBalanceAmount").optional().isFloat({ min: 0 }).toFloat().withMessage("Store balance amount is invalid"),
     body("deliveryAddress").trim().notEmpty().withMessage("Delivery address is required"),
-    body("deliveryArea").isIn(["nairobi-cbd", "nairobi-direct", "other"]).withMessage("Choose a valid delivery area"),
+    body("deliveryArea").isIn(["nairobi-cbd", "nairobi-direct", "other", "pickup"]).withMessage("Choose a valid delivery area"),
     body("deliveryAddress").isLength({ min: 8, max: 1000 }).withMessage("Enter a complete delivery or parcel collection location"),
     body("deliveryCounty").trim().notEmpty().isLength({ max: 100 }).withMessage("Enter the destination county"),
     body("deliveryTown").trim().notEmpty().isLength({ max: 100 }).withMessage("Enter the destination town or area"),
@@ -227,6 +229,20 @@ router.post(
         }
       }
 
+      // Pickup zone orders: the address is the store's own pickup zone, never
+      // whatever the browser sent, and there is no delivery fee or notes.
+      const pickupSettings = req.body.deliveryArea === "pickup" ? await Settings.findOne().select("pickupZoneAddress") : null;
+      if (req.body.deliveryArea === "pickup") {
+        req.body.deliveryCounty = "Nairobi";
+        req.body.deliveryTown = "Pickup zone";
+        req.body.deliveryAddress = pickupSettings?.pickupZoneAddress || PICKUP_DEFAULT_ADDRESS;
+        req.body.deliveryInstructions = "";
+        if (!["mpesa", "paystack", "store_balance"].includes(req.body.paymentMethod)) {
+          const err = new Error("Pickup orders are paid online: pay the 50% deposit or the full amount by M-Pesa or card.");
+          err.statusCode = 400;
+          throw err;
+        }
+      }
       const { items, channel, deliveryAddress, guestInfo, paymentMethod } = req.body;
       const normalizedGuestInfo = guestInfo && guestInfo.phone
         ? { ...guestInfo, email: guestInfo.email?.trim().toLowerCase(), phone: normalizePhone(guestInfo.phone) }
@@ -302,7 +318,7 @@ router.post(
         throw err;
       }
       let selectedDeliveryRoute = null;
-      if (req.body.deliveryArea !== "nairobi-cbd") {
+      if (req.body.deliveryArea !== "nairobi-cbd" && req.body.deliveryArea !== "pickup") {
         selectedDeliveryRoute = settings?.deliveryRoutes?.find((route) => route.active && route._id.toString() === req.body.deliveryRouteId);
         const expectedService = req.body.deliveryArea === "nairobi-direct" ? "direct" : "parcel";
         if (!selectedDeliveryRoute || (selectedDeliveryRoute.serviceType || "parcel") !== expectedService || selectedDeliveryRoute.county.toLowerCase() !== req.body.deliveryCounty.trim().toLowerCase() || selectedDeliveryRoute.town.toLowerCase() !== req.body.deliveryTown.trim().toLowerCase()) {
@@ -449,9 +465,11 @@ router.post(
       // Delivery fee comes from admin-configured Settings, never the client —
       // same trust boundary as product prices above. A freeDeliveryThreshold
       // of 0 means "disabled" (matches the admin form's "0 = disabled" hint).
-      const deliveryFee = req.body.deliveryArea === "nairobi-cbd"
-        ? getCbdDeliveryFee(subtotal, settings)
-        : selectedDeliveryRoute.fee;
+      const deliveryFee = req.body.deliveryArea === "pickup"
+        ? 0
+        : req.body.deliveryArea === "nairobi-cbd"
+          ? getCbdDeliveryFee(subtotal, settings)
+          : selectedDeliveryRoute.fee;
       if (req.body.expectedDeliveryFee !== undefined && Number(req.body.expectedDeliveryFee) !== Number(deliveryFee)) {
         return res.status(409).json({
           message: "The delivery charge changed while you were checking out. We refreshed delivery options; review your total before placing the order again.",
@@ -470,6 +488,11 @@ router.post(
       const balanceAmount = Math.round(requestedBalance * 100) / 100;
       if (selectedPaymentMethod === "store_balance" && (!req.user || balanceAmount < totalAmount)) {
         const err = new Error("Store balance must cover the full order to use it as the only payment method"); err.statusCode = 400; throw err;
+      }
+      if (req.body.deliveryArea === "pickup" && req.body.pickupPayInFull !== true && balanceAmount >= depositTarget(totalAmount) && balanceAmount < totalAmount) {
+        const err = new Error("Your Store Balance covers more than the pickup deposit. Choose to pay in full, or use a smaller Store Balance amount.");
+        err.statusCode = 400;
+        throw err;
       }
       if (balanceAmount > 0 && selectedPaymentMethod === "cod" && balanceAmount < totalAmount && req.body.deliveryArea !== "nairobi-cbd") {
         const err = new Error("Cash on delivery is available only for Nairobi CBD orders"); err.statusCode = 400; throw err;
@@ -512,6 +535,7 @@ router.post(
           estimatedDays: selectedDeliveryRoute.estimatedDays,
         } : undefined;
         order.cbdDeliveryConfirmed = req.body.cbdDeliveryConfirmed === true;
+        if (req.body.deliveryArea === "pickup") order.pickup = newPickupTerms(req.body.pickupPayInFull === true, totalAmount, balanceAmount);
         order.channel = channel;
         order.paymentMethod = selectedPaymentMethod;
         order.status = "confirmed";
@@ -555,6 +579,7 @@ router.post(
           estimatedDays: selectedDeliveryRoute.estimatedDays,
         } : undefined,
         cbdDeliveryConfirmed: req.body.cbdDeliveryConfirmed === true,
+        ...(req.body.deliveryArea === "pickup" ? { pickup: newPickupTerms(req.body.pickupPayInFull === true, totalAmount, balanceAmount) } : {}),
         channel,
         paymentMethod: selectedPaymentMethod,
         stockNeedsReservation: true,
@@ -614,7 +639,7 @@ router.post(
 
 // GET /api/orders/my - logged-in user's own order history
 // GET /api/orders/export - admin only. Exports all orders as CSV.
-router.get("/export", protect, requireRole("admin"), async (req, res, next) => {
+router.get("/export", protect, requirePermission("orders"), async (req, res, next) => {
   try {
     const orders = await Order.find(adminOrdersVisibilityFilter()).populate("user", "name email").sort({ createdAt: -1 });
 
@@ -653,7 +678,7 @@ router.get("/export", protect, requireRole("admin"), async (req, res, next) => {
   }
 });
 
-router.get("/review", protect, requireRole("admin"), async (req, res, next) => {
+router.get("/review", protect, requirePermission("orders"), async (req, res, next) => {
   try {
     const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     const validPhone = /^(?:254|0)?[17]\d{8}$/;
@@ -725,17 +750,20 @@ router.get("/review", protect, requireRole("admin"), async (req, res, next) => {
 
 router.get("/my", protect, async (req, res, next) => {
   try {
-    const email = new RegExp(`^${escapeRegex(String(req.user.email || "").trim())}$`, "i");
+    // Phone-only accounts have no email yet. Never build an empty-email
+    // pattern: it would match every record that has a blank email.
+    const ownEmail = String(req.user.email || "").trim();
+    const email = ownEmail ? new RegExp(`^${escapeRegex(ownEmail)}$`, "i") : null;
     const orders = await Order.find({
       $or: [
         { user: req.user._id },
-        {
+        ...(email ? [{
           stockRequest: { $ne: null },
           $or: [
             { "billingSnapshot.email": email },
             { "guestInfo.email": email },
           ],
-        },
+        }] : []),
       ],
     })
       .populate("replacementOrder", "status totalAmount replacementPriceDifference")
@@ -780,7 +808,7 @@ router.get("/:id/track", orderLookupLimiter, async (req, res, next) => {
 });
 
 // GET /api/orders - admin only, orders beyond the stock-request checkout stage
-router.get("/", protect, requireRole("admin"), async (req, res, next) => {
+router.get("/", protect, requirePermission("orders"), async (req, res, next) => {
   try {
     const { status: rawStatus } = req.query;
     const { search, page, limit } = parseListQuery(req.query);
@@ -828,7 +856,7 @@ router.get("/", protect, requireRole("admin"), async (req, res, next) => {
 router.put(
   "/:id/customer-details",
   protect,
-  requireRole("admin"),
+  requirePermission("orders"),
   [
     body("name").isString().trim().isLength({ min: 2, max: 100 }).custom(hasValidPersonName).withMessage("Enter a customer name"),
     body("email").isEmail().withMessage("Enter a valid email address"),
@@ -874,7 +902,7 @@ router.put(
 router.put(
   "/:id/destination",
   protect,
-  requireRole("admin"),
+  requirePermission("orders"),
   [
     body("address").isString().trim().isLength({ min: 8, max: 1000 }).withMessage("Enter a complete delivery address"),
     body("county").isString().trim().isLength({ min: 2, max: 100 }).withMessage("Enter the destination county"),
@@ -911,7 +939,7 @@ router.put(
 // PUT /api/orders/:id/payment-status - admin only. Used to record cash
 // collected for a COD order or to correct an unpaid/failed state. Online
 // payments can only be confirmed by the provider.
-router.put("/:id/payment-status", protect, requireRole("admin"), async (req, res, next) => {
+router.put("/:id/payment-status", protect, requirePermission("orders"), async (req, res, next) => {
   try {
     if (!isRequestObject(req.body)) return res.status(400).json({ message: "Payment status must be submitted as an object" });
     const { paymentStatus } = req.body;
@@ -975,7 +1003,7 @@ router.put("/:id/payment-status", protect, requireRole("admin"), async (req, res
   }
 });
 
-router.put("/:id/additional-payment-refunds/:reference", protect, requireRole("admin"), async (req, res, next) => {
+router.put("/:id/additional-payment-refunds/:reference", protect, requirePermission("orders"), async (req, res, next) => {
   try {
     if (!isRequestObject(req.body)) return res.status(400).json({ message: "Invalid refund details" });
     const refundReference = typeof req.body.refundReference === "string" ? req.body.refundReference.trim() : "";
@@ -1014,7 +1042,7 @@ router.put("/:id/additional-payment-refunds/:reference", protect, requireRole("a
 });
 
 // PUT /api/orders/:id/status - admin only
-router.post("/:id/loading-items", protect, requireRole("admin"), async (req, res, next) => {
+router.post("/:id/loading-items", protect, requirePermission("orders"), async (req, res, next) => {
   try {
     if (!isRequestObject(req.body)) return res.status(400).json({ message: "Invalid loading confirmation." });
     const itemIndex = Number(req.body.itemIndex);
@@ -1082,7 +1110,7 @@ router.post("/:id/loading-items", protect, requireRole("admin"), async (req, res
   } catch (error) { next(error); }
 });
 
-router.put("/:id/status", protect, requireRole("admin"), async (req, res, next) => {
+router.put("/:id/status", protect, requirePermission("orders"), async (req, res, next) => {
   try {
     if (!isRequestObject(req.body)) return res.status(400).json({ message: "Invalid order update" });
     const textLimits = { cancellationReason: 500, parcelReference: 200, collectionBranch: 200, deliveryRecipient: 120, deliveryNote: 500, unavailabilityReason: 500 };
@@ -1111,7 +1139,7 @@ router.put("/:id/status", protect, requireRole("admin"), async (req, res, next) 
 
     const allowedNextStatuses = {
       pending: ["confirmed", "cancelled", "unavailable"],
-      confirmed: ["shipped", "delivered", "cancelled", "unavailable"],
+      confirmed: ["shipped", "delivered", "ready_for_collection", "cancelled", "unavailable"],
       shipped: ["ready_for_collection", "cancelled"],
       ready_for_collection: ["collected", "cancelled"],
       collected: [],
@@ -1154,14 +1182,31 @@ router.put("/:id/status", protect, requireRole("admin"), async (req, res, next) 
     if (["shipped", "ready_for_collection", "collected", "delivered"].includes(status) && !codOrder && existing.paymentStatus !== "paid") {
       return res.status(409).json({ message: "Confirm payment before processing or dispatching an online order" });
     }
-    if (["shipped", "ready_for_collection"].includes(status) && (codOrder || existing.deliveryArea !== "other")) {
+    const pickupOrder = isPickup(existing);
+    if (pickupOrder) {
+      if (!["ready_for_collection", "collected"].includes(status) && !["cancelled", "unavailable", "expired", "confirmed"].includes(status)) {
+        return res.status(409).json({ message: "Pickup orders are prepared, marked ready for collection, then marked collected." });
+      }
+      if (status === "ready_for_collection" && existing.status !== "confirmed") {
+        return res.status(409).json({ message: "Only a confirmed pickup order can be marked ready for collection" });
+      }
+      if (status === "collected" && existing.status !== "ready_for_collection") {
+        return res.status(409).json({ message: "Mark the pickup order ready for collection before handing it over" });
+      }
+      if (status === "collected" && balanceDueAtZone(existing) > 0) {
+        return res.status(409).json({ message: `Record the KSh ${balanceDueAtZone(existing).toLocaleString()} balance paid at the pickup zone before handing over the order.` });
+      }
+    } else if (status === "ready_for_collection" && existing.status === "confirmed") {
+      return res.status(409).json({ message: "Only pickup orders can be marked ready for collection straight after confirmation" });
+    }
+    if (!pickupOrder && ["shipped", "ready_for_collection"].includes(status) && (codOrder || existing.deliveryArea !== "other")) {
       return res.status(409).json({ message: "Only parcel orders can be shipped to a collection office" });
     }
     if (codOrder && status === "delivered" && (existing.deliveryArea !== "nairobi-cbd" || existing.status === "shipped" || existing.status === "ready_for_collection")) {
       return res.status(409).json({ message: "This COD order is outside the direct Nairobi CBD delivery flow. Review and correct the order before completing it." });
     }
-    if (status === "collected" && existing.deliveryArea !== "other") {
-      return res.status(409).json({ message: "Only parcel orders can be marked collected" });
+    if (status === "collected" && existing.deliveryArea !== "other" && !pickupOrder) {
+      return res.status(409).json({ message: "Only parcel and pickup orders can be marked collected" });
     }
     if (status === "collected" && !["shipped", "ready_for_collection"].includes(existing.status)) {
       return res.status(409).json({ message: "Parcel orders must be dispatched and marked ready for collection before collection" });
@@ -1169,13 +1214,16 @@ router.put("/:id/status", protect, requireRole("admin"), async (req, res, next) 
     if (status === "collected" && existing.deliveryArea === "other" && !existing.parcelReference) {
       return res.status(409).json({ message: "Record a parcel reference before marking the order collected" });
     }
+    if (status === "delivered" && pickupOrder) {
+      return res.status(409).json({ message: "Pickup orders are completed when the customer collects them" });
+    }
     if (status === "delivered" && existing.deliveryArea === "other") {
       return res.status(409).json({ message: "Parcel orders are completed when the customer collects the parcel" });
     }
     if (status === "shipped" && !parcelReference?.trim() && !existing.parcelReference) {
       return res.status(400).json({ message: "Enter the parcel tracking or booking reference before dispatch" });
     }
-    if (status === "ready_for_collection" && !collectionBranch?.trim() && !existing.collectionBranch) return res.status(400).json({ message: "Enter the parcel collection branch" });
+    if (status === "ready_for_collection" && !isPickup(existing) && !collectionBranch?.trim() && !existing.collectionBranch) return res.status(400).json({ message: "Enter the parcel collection branch" });
     const recipientName = String(deliveryRecipient || "").trim().slice(0, 120);
     const handoverNote = String(deliveryNote || "").trim().slice(0, 500);
     if (["collected", "delivered"].includes(status) && !recipientName) return res.status(400).json({ message: "Record the name of the person who received or collected the order" });
@@ -1229,7 +1277,12 @@ router.put("/:id/status", protect, requireRole("admin"), async (req, res, next) 
       const transitionSet = { status };
       if (status === "shipped" && parcelReference?.trim()) transitionSet.parcelReference = parcelReference.trim();
       if (status === "ready_for_collection" && collectionBranch?.trim()) transitionSet.collectionBranch = collectionBranch.trim();
+      if (status === "ready_for_collection" && pickupOrder) transitionSet.collectionBranch = existing.deliveryAddress || "Azard Stores Pickup Zone";
       if (["collected", "delivered"].includes(status) && !existing.deliveredAt) transitionSet.deliveredAt = new Date();
+      if (pickupOrder && status === "collected") {
+        transitionSet["pickup.collectedAt"] = new Date();
+        transitionSet["pickup.collectedBy"] = req.user._id;
+      }
       if (["collected", "delivered"].includes(status)) {
         transitionSet.deliveryConfirmation = {
           recipientName,
@@ -1307,6 +1360,10 @@ router.put("/:id/status", protect, requireRole("admin"), async (req, res, next) 
         existing.receiptNumber = existing.receiptNumber || `AS-R-${existing._id.toString().slice(-8).toUpperCase()}`;
         existing.receiptIssuedAt = new Date();
         existing.events.push({ type: "payment_received", label: "Paid with store balance", actor: req.user._id });
+        if (isPickup(existing) && existing.pickup) {
+          existing.pickup.paidAt = existing.receiptIssuedAt;
+          existing.pickup.collectBy = collectByDate(existing, existing.receiptIssuedAt);
+        }
       }
     }
 
@@ -1464,7 +1521,7 @@ router.post("/:id/availability-resolution", customerOrderActionLimiter, optional
 // Admin records the agreed follow-up after contacting the customer. Paid
 // replacement or Store Balance outcomes recover the idempotent balance credit;
 // this route never changes the unavailable order's items or amount.
-router.put("/:id/availability-resolution", protect, requireRole("admin"), async (req, res, next) => {
+router.put("/:id/availability-resolution", protect, requirePermission("orders"), async (req, res, next) => {
   try {
     const { outcome, customerMessage } = req.body;
     if (!["replacement_arranged", "store_credit_arranged", "store_balance_issued"].includes(outcome)) {
@@ -1522,7 +1579,7 @@ router.put("/:id/availability-resolution", protect, requireRole("admin"), async 
 
 // Admin creates a fresh, unpaid order after agreeing a replacement with the
 // customer. Prices and delivery charges are recalculated from trusted records.
-router.post("/:id/replacement-order", protect, requireRole("admin"), async (req, res, next) => {
+router.post("/:id/replacement-order", protect, requirePermission("orders"), async (req, res, next) => {
   try {
     const original = await Order.findById(req.params.id);
     if (!original) return res.status(404).json({ message: "Original order not found" });
@@ -1791,6 +1848,7 @@ router.post("/:id/cancel-request", customerOrderActionLimiter, optionalAuth, asy
     if (reason.length < 8 || reason.length > 500) return res.status(400).json({ message: "Cancellation reason must be between 8 and 500 characters" });
     if (order.paymentStatus === "paid") {
       if (!["pending", "confirmed"].includes(order.status)) return res.status(409).json({ message: "Cancellation requests are available before dispatch. Contact Azard Stores for help with an order already sent." });
+      if (!cancelWindowInfo(order).open) return res.status(409).json({ message: "The 1-hour cancellation window has closed. Contact Azard Stores for help." });
       if (order.cancellationRequests.some((request) => request.status === "pending")) return res.status(409).json({ message: "Your cancellation request is already waiting for review" });
       const updatedOrder = await Order.findOneAndUpdate(
         {
@@ -1849,7 +1907,7 @@ router.post("/:id/cancel-request", customerOrderActionLimiter, optionalAuth, asy
   } catch (err) { next(err); }
 });
 
-router.put("/:id/cancellation-requests/:requestId", protect, requireRole("admin"), async (req, res, next) => {
+router.put("/:id/cancellation-requests/:requestId", protect, requirePermission("orders"), async (req, res, next) => {
   try {
     const { status, decisionNote = "" } = req.body;
     if (!["approved", "rejected"].includes(status)) return res.status(400).json({ message: "Choose approved or rejected" });
@@ -1964,7 +2022,7 @@ router.post("/:id/delivery-issues", customerOrderActionLimiter, optionalAuth, as
   } catch (err) { next(err); }
 });
 
-router.put("/:id/delivery-issues/:issueId", protect, requireRole("admin"), async (req, res, next) => {
+router.put("/:id/delivery-issues/:issueId", protect, requirePermission("orders"), async (req, res, next) => {
   try {
     const { status, response = "" } = req.body;
     if (!["investigating", "resolved"].includes(status)) return res.status(400).json({ message: "Choose investigating or resolved" });
@@ -2126,7 +2184,7 @@ router.post("/:id/returns", customerOrderActionLimiter, optionalAuth, async (req
   } catch (err) { next(err); }
 });
 
-router.put("/:id/returns/:requestId", protect, requireRole("admin"), async (req, res, next) => {
+router.put("/:id/returns/:requestId", protect, requirePermission("orders"), async (req, res, next) => {
   try {
     const { status, decisionNote = "" } = req.body;
     if (!["approved", "rejected", "completed"].includes(status)) return res.status(400).json({ message: "Choose approved, rejected, or completed" });

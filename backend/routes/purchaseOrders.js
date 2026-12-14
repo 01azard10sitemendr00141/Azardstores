@@ -3,7 +3,7 @@ const mongoose = require("mongoose");
 const PurchaseOrder = require("../models/PurchaseOrder");
 const Product = require("../models/Product");
 const Shop = require("../models/Shop");
-const { protect, requireRole } = require("../middleware/auth");
+const { protect, requireRole, requirePermission } = require("../middleware/auth");
 const {
   purchaseOrderNumber,
   normalizePurchaseOrderItems,
@@ -13,7 +13,7 @@ const {
 const { parseListQuery, queryText, escapeRegex } = require("../utils/listQuery");
 
 const router = express.Router();
-router.use(protect, requireRole("admin"));
+router.use(protect, requirePermission("stock"));
 
 router.get("/", async (req, res, next) => {
   try {

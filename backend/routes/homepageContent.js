@@ -1,6 +1,6 @@
 const express = require("express");
 const HomepageContent = require("../models/HomepageContent");
-const { protect, requireRole } = require("../middleware/auth");
+const { protect, requireRole, requirePermission } = require("../middleware/auth");
 
 const router = express.Router();
 const ICONS = new Set(["Briefcase", "Gamepad2", "Plane", "House", "Dumbbell", "Shirt", "Cpu", "Sparkles", "ShoppingBag", "BookOpen", "Activity", "Heart"]);
@@ -73,12 +73,12 @@ router.get("/", async (_req, res, next) => {
   } catch (err) { next(err); }
 });
 
-router.get("/admin", protect, requireRole("admin"), async (_req, res, next) => {
+router.get("/admin", protect, requirePermission("store"), async (_req, res, next) => {
   try { res.json(await getDocument()); }
   catch (err) { next(err); }
 });
 
-router.put("/", protect, requireRole("admin"), async (req, res, next) => {
+router.put("/", protect, requirePermission("store"), async (req, res, next) => {
   try {
     const error = validate(req.body);
     if (error) return res.status(400).json({ message: error });

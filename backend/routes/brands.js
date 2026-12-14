@@ -1,7 +1,7 @@
 const express = require("express");
 const Brand = require("../models/Brand");
 const Product = require("../models/Product");
-const { protect, requireRole } = require("../middleware/auth");
+const { protect, requireRole, requirePermission } = require("../middleware/auth");
 
 const router = express.Router();
 
@@ -28,7 +28,7 @@ router.get("/", async (req, res, next) => {
 });
 
 // POST /api/brands - admin only. body: { name }
-router.post("/", protect, requireRole("admin"), async (req, res, next) => {
+router.post("/", protect, requirePermission("store"), async (req, res, next) => {
   try {
     const parsed = readBrandName(req.body);
     if (parsed.error) return res.status(400).json({ message: parsed.error });
@@ -45,7 +45,7 @@ router.post("/", protect, requireRole("admin"), async (req, res, next) => {
 });
 
 // PUT /api/brands/:id - admin only. body: { name }
-router.put("/:id", protect, requireRole("admin"), async (req, res, next) => {
+router.put("/:id", protect, requirePermission("store"), async (req, res, next) => {
   try {
     const parsed = readBrandName(req.body);
     if (parsed.error) return res.status(400).json({ message: parsed.error });
@@ -78,7 +78,7 @@ router.put("/:id", protect, requireRole("admin"), async (req, res, next) => {
 });
 
 // DELETE /api/brands/:id - admin only
-router.delete("/:id", protect, requireRole("admin"), async (req, res, next) => {
+router.delete("/:id", protect, requirePermission("store"), async (req, res, next) => {
   try {
     const brand = await Brand.findById(req.params.id);
     if (!brand) return res.status(404).json({ message: "Brand not found" });

@@ -5,7 +5,9 @@ const { Schema } = mongoose;
 const userSchema = new Schema(
   {
     name: { type: String, required: true, trim: true },
-    email: { type: String, required: true, unique: true, lowercase: true, trim: true },
+    // Optional: customers who sign up with a phone number add their email later.
+    // Uniqueness is enforced by a partial index created in utils/userIndexes.js.
+    email: { type: String, lowercase: true, trim: true },
     password: { type: String, required: true, select: false },
     phone: { type: String, default: "" },
     storeBalance: { type: Number, min: 0, default: 0 },
@@ -32,8 +34,12 @@ const userSchema = new Schema(
     // products can be viewed; this list contains no private product data.
     wishlistSlugs: { type: [String], default: [], select: false },
     role: { type: String, enum: ["admin", "customer"], default: "customer" },
+    // For role "admin" only: owner, manager, orders or stock. Missing = owner (see utils/permissions.js).
+    staffLevel: { type: String, enum: ["owner", "manager", "orders", "stock"], default: undefined },
     accountSetupStage: { type: String, enum: ["complete", "password_required", "email_verification_required"], default: "complete" },
     lastLoginAt: { type: Date, default: null },
+    // The bell: everything older than this counts as read.
+    notificationsSeenAt: { type: Date, default: null },
     tokenVersion: { type: Number, default: 0, select: false },
     resetPasswordToken: { type: String, select: false },
     resetPasswordExpires: { type: Date, select: false },
@@ -67,5 +73,9 @@ userSchema.pre("save", async function (next) {
 userSchema.methods.comparePassword = function (candidate) {
   return bcrypt.compare(candidate, this.password);
 };
+
+// Phone numbers are used to find customers and to sign in, so look-ups by phone
+// must not scan the whole collection. Not unique: duplicates may already exist.
+userSchema.index({ phone: 1 }, { partialFilterExpression: { phone: { $gt: "" } } });
 
 module.exports = mongoose.model("User", userSchema);

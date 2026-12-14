@@ -3,7 +3,7 @@ const Order = require("../models/Order");
 const Floor = require("../models/Floor");
 const Shop = require("../models/Shop");
 const Product = require("../models/Product");
-const { protect, requireRole } = require("../middleware/auth");
+const { protect, requireRole, requirePermission } = require("../middleware/auth");
 const { buildTopShopsPipeline, buildUnattributedShopRevenuePipeline } = require("../utils/shopAnalytics");
 
 const router = express.Router();
@@ -14,7 +14,7 @@ const paidOrderMatch = {
 };
 
 // GET /api/analytics/summary - lightweight admin overview totals.
-router.get("/summary", protect, requireRole("admin"), async (req, res, next) => {
+router.get("/summary", protect, requirePermission("analytics"), async (req, res, next) => {
   try {
     const [floors, shops, products, orders, recentOrders] = await Promise.all([
       Floor.countDocuments({ isActive: true }),
@@ -42,7 +42,7 @@ router.get("/summary", protect, requireRole("admin"), async (req, res, next) => 
 
 // GET /api/analytics/overview - admin only. Paid order value and top sellers
 // are scoped to the last 30 days and exclude unpaid or fully credited orders.
-router.get("/overview", protect, requireRole("admin"), async (req, res, next) => {
+router.get("/overview", protect, requirePermission("analytics"), async (req, res, next) => {
   try {
     const thirtyDaysAgo = new Date();
     thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);

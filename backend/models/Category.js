@@ -16,6 +16,7 @@ const categorySchema = new mongoose.Schema(
   {
     name: { type: String, required: true, trim: true, unique: true },
     slug: { type: String, unique: true, sparse: true },
+    image: { type: String, default: "", trim: true, maxlength: 1000 },
     subcategories: [subcategorySchema],
   },
   { timestamps: true }
