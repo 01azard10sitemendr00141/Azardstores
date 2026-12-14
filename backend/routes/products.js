@@ -1,5 +1,6 @@
 const express = require("express");
 const { applyContentFields } = require("../utils/productContent");
+const { formatLegacyDescription, withFormattedContent } = require("../utils/legacyDescription");
 const multer = require("multer");
 const crypto = require("crypto");
 const mongoose = require("mongoose");
@@ -377,13 +378,48 @@ router.get("/admin/list", protect, requirePermission("stock"), async (req, res, 
         variants: (location.variants || []).map((variant) => ({ variantId: variant.variantId, stock: variant.stock })),
       }));
       return {
-        ...product.toJSON(),
+        ...withFormattedContent(product.toJSON()),
         inventoryLocations,
         status: productStatus(product),
         publishIssues: validatePublishable(product),
         catalogReview: catalogReviewFlags(product, duplicateSiblings),
       };
     }), total, page: pageNumber, pages: Math.ceil(total / pageSize) });
+  } catch (err) { next(err); }
+});
+
+// Saves the tidied sections for every product that still only has an old plain-text description.
+// { dryRun: true } only counts them. Existing written content is never overwritten.
+router.post("/admin/format-descriptions", protect, requirePermission("stock"), async (req, res, next) => {
+  try {
+    const dryRun = req.body?.dryRun !== false;
+    const filter = {
+      longDescription: { $type: "string", $ne: "" },
+      $and: [
+        { $or: [{ longDescriptionDoc: null }, { longDescriptionDoc: { $exists: false } }] },
+        { $or: [{ specs: { $exists: false } }, { specs: { $size: 0 } }] },
+        { $or: [{ inTheBox: { $exists: false } }, { inTheBox: { $size: 0 } }] },
+      ],
+    };
+    let candidates = 0;
+    let updated = 0;
+    let batch = [];
+    async function flush() {
+      if (!batch.length) return;
+      const result = await Product.bulkWrite(batch, { ordered: false, timestamps: false });
+      updated += result.modifiedCount || 0;
+      batch = [];
+    }
+    for await (const product of Product.find(filter).select("longDescription").lean().cursor()) {
+      const { doc, specs, inTheBox } = formatLegacyDescription(product.longDescription);
+      if (!doc && !specs.length && !inTheBox.length) continue;
+      candidates += 1;
+      if (dryRun) continue;
+      batch.push({ updateOne: { filter: { _id: product._id }, update: { $set: { longDescriptionDoc: doc, specs, inTheBox } } } });
+      if (batch.length >= 200) await flush();
+    }
+    await flush();
+    res.json({ dryRun, candidates, updated });
   } catch (err) { next(err); }
 });
 
@@ -828,7 +864,7 @@ router.get("/:slug", async (req, res, next) => {
     });
     if (!product || !product.shop) return res.status(404).json({ message: "Product not found" });
     const activeShopIds = await Shop.find({ isActive: true }).distinct("_id");
-    res.json(serializeAvailableInventory(product, activeShopIds));
+    res.json(withFormattedContent(serializeAvailableInventory(product, activeShopIds)));
   } catch (err) {
     next(err);
   }

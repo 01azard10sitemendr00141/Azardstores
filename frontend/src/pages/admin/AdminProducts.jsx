@@ -937,6 +937,29 @@ export default function AdminProducts() {
   const [metadataAttempt, setMetadataAttempt] = useState(0);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
+  const [tidy, setTidy] = useState(null); // { count, busy, error, done }
+
+  async function startTidy() {
+    setTidy({ count: null, busy: true, error: "", done: null });
+    try {
+      const res = await api.post("/products/admin/format-descriptions", { dryRun: true });
+      setTidy({ count: res.data.candidates, busy: false, error: "", done: null });
+    } catch (err) {
+      setTidy({ count: null, busy: false, error: err.response?.data?.message || "Could not check the descriptions.", done: null });
+    }
+  }
+
+  async function runTidy() {
+    setTidy((t) => ({ ...t, busy: true, error: "" }));
+    try {
+      const res = await api.post("/products/admin/format-descriptions", { dryRun: false });
+      clearHomeCache();
+      setTidy({ count: res.data.candidates, busy: false, error: "", done: res.data.updated });
+      load();
+    } catch (err) {
+      setTidy((t) => ({ ...t, busy: false, error: err.response?.data?.message || "Could not tidy the descriptions." }));
+    }
+  }
   const [deleteError, setDeleteError] = useState("");
 
   // Reference data for the form's dropdowns — fetched once, not paginated
@@ -1099,6 +1122,10 @@ export default function AdminProducts() {
           <h1 className="font-display text-2xl text-cream">Products</h1>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <button type="button" onClick={startTidy}
+            className="flex min-h-11 items-center justify-center gap-1.5 border border-cream/15 text-cream/70 font-semibold text-xs px-4 py-2.5 rounded-xl hover:text-cream hover:border-cream/30 transition sm:min-h-0">
+            Tidy descriptions
+          </button>
           <button type="button" onClick={() => downloadCsv(api, "/products/export", "products-export.csv")}
             className="flex min-h-11 items-center justify-center gap-1.5 border border-cream/15 text-cream/70 font-semibold text-xs px-4 py-2.5 rounded-xl hover:text-cream hover:border-cream/30 transition sm:min-h-0">
             <Download size={13} /> Export CSV
@@ -1380,6 +1407,20 @@ export default function AdminProducts() {
       )}
       <AdminPagination page={page} pages={pages} onChange={setPage} />
       {restockTarget && <ProductRestockForm product={restockTarget} shops={shops} onSubmit={handleRestock} onCancel={() => setRestockTarget(null)} />}
+      {tidy && <AdminConfirmDialog
+        title={tidy.done !== null ? "Descriptions tidied" : tidy.count === 0 ? "Nothing to tidy" : "Tidy product descriptions?"}
+        description={tidy.done !== null
+          ? `${tidy.done} product${tidy.done === 1 ? "" : "s"} now have their description split into sections, specifications and box contents.`
+          : tidy.count === null ? "Checking your products…"
+          : tidy.count === 0 ? "Every product with a description is already organised."
+          : `${tidy.count} product${tidy.count === 1 ? "" : "s"} still have a plain-text description. This splits each one into a formatted description, a specifications table and a what's in the box list. Products you already organised are left alone, and the original text is kept.`}
+        confirmLabel={tidy.done !== null || tidy.count === 0 ? "Done" : `Tidy ${tidy.count ?? ""} products`}
+        busy={tidy.busy}
+        busyLabel="Working…"
+        error={tidy.error}
+        onClose={() => !tidy.busy && setTidy(null)}
+        onConfirm={() => (tidy.done !== null || tidy.count === 0 || tidy.count === null ? setTidy(null) : runTidy())}
+      />}
       {deleteTarget && <AdminConfirmDialog title={`Permanently delete ${deleteTarget.name}?`} description="This cannot be undone. Products with order history or active reservations cannot be permanently deleted; archive them instead." busy={deleting} onClose={() => !deleting && setDeleteTarget(null)} onConfirm={handleDelete} />}
       {showMatchingArchiveConfirm && <AdminConfirmDialog
         title="Archive all matching products?"
