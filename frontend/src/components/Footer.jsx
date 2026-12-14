@@ -138,20 +138,24 @@ export default function Footer() {
                 </dl>
               </div>
             </div>
-            <a href={`mailto:${email}`} className="flex items-start gap-2.5 break-all transition hover:text-cream"><Mail size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-mall-accent" />{email}</a>
-            <a href={`tel:+${settings.whatsappNumber}`} className="flex items-start gap-2.5 transition hover:text-cream"><Phone size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-mall-accent" />{formatPhoneDisplay(settings.whatsappNumber)}</a>
           </div>
+        </div>
 
-          <div className="mt-6 flex flex-wrap items-center gap-2.5">
-            {SOCIALS.map((social) => (
-              <a key={social.label} href={social.href} target="_blank" rel="noopener noreferrer" aria-label={`Azard Stores on ${social.label}`} className={ICON_BUTTON}>
-                {social.icon}
+        {/* Contact row: under Visit us on phone and iPad, a full-width row on laptop */}
+        <div className="-mt-5 col-span-2 md:col-span-3 lg:col-span-4 lg:mt-0 lg:border-t lg:border-cream/10 lg:pt-6">
+          <div className="grid grid-cols-2 gap-x-4 gap-y-5 text-sm text-cream/70 md:max-w-xl lg:flex lg:max-w-none lg:items-center lg:gap-8">
+            <a href={`mailto:${email}`} className="flex items-start gap-2.5 break-all transition hover:text-cream lg:items-center lg:break-normal"><Mail size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-mall-accent lg:mt-0" />{email}</a>
+            <a href={`tel:+${settings.whatsappNumber}`} className="flex items-start gap-2.5 transition hover:text-cream lg:items-center"><Phone size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-mall-accent lg:mt-0" />{formatPhoneDisplay(settings.whatsappNumber)}</a>
+            <div className="col-span-2 flex flex-wrap items-center gap-2.5 lg:col-span-1">
+              {SOCIALS.map((social) => (
+                <a key={social.label} href={social.href} target="_blank" rel="noopener noreferrer" aria-label={`Azard Stores on ${social.label}`} className={ICON_BUTTON}>
+                  {social.icon}
+                </a>
+              ))}
+              <a href={`https://wa.me/${settings.whatsappNumber}`} target="_blank" rel="noopener noreferrer" aria-label="Chat with Azard Stores on WhatsApp" className={`${ICON_BUTTON} text-[#25D366] hover:bg-[#25D366] hover:text-mall-900`}>
+                <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className="h-5 w-5">{WHATSAPP_PATHS.map((d) => <path key={d.slice(0, 12)} d={d} />)}</svg>
               </a>
-            ))}
-            <a href={`https://wa.me/${settings.whatsappNumber}`} target="_blank" rel="noopener noreferrer" aria-label="Chat with Azard Stores on WhatsApp" className={`${ICON_BUTTON} text-[#25D366] hover:bg-[#25D366] hover:text-mall-900`}>
-              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className="h-5 w-5">{WHATSAPP_PATHS.map((d) => <path key={d.slice(0, 12)} d={d} />)}</svg>
-            </a>
-            <span className="text-xs text-cream/50">@azardstores</span>
+            </div>
           </div>
         </div>
       </div>
