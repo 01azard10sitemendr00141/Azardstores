@@ -3,8 +3,13 @@ import StripProductCard from "./StripProductCard";
 export default function ProductGrid({ products }) {
   if (!products.length) return null;
   return (
-    <div className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4 lg:grid-cols-4">
-      {products.map((product, i) => <StripProductCard key={product._id} product={product} priority={i < 2} />)}
+    // 4 products on phones (2 x 2), 5 on iPad, 6 on laptop - always full rows.
+    <div className="grid grid-cols-2 gap-3 md:grid-cols-5 md:gap-3 lg:grid-cols-6 lg:gap-4">
+      {products.slice(0, 6).map((product, i) => (
+        <div key={product._id} className={i === 4 ? "hidden md:block" : i === 5 ? "hidden lg:block" : ""}>
+          <StripProductCard product={product} priority={i < 2} />
+        </div>
+      ))}
     </div>
   );
 }

@@ -78,6 +78,31 @@ router.put("/:id", protect, requirePermission("store"), async (req, res, next) =
   }
 });
 
+// PUT /api/categories/:id/image - admin only. body: { image } (https link, a path on this store, or "" to remove).
+// Separate from rename because renaming is blocked while products use the category.
+router.put("/:id/image", protect, requirePermission("store"), async (req, res, next) => {
+  try {
+    const image = typeof req.body?.image === "string" ? req.body.image.trim() : null;
+    if (image === null || image.length > 1000) return res.status(400).json({ message: "Send the picture link as text." });
+    if (image) {
+      let ok = false;
+      if (image.startsWith("/")) ok = !image.startsWith("//") && !image.includes("\\");
+      else {
+        try {
+          const url = new URL(image);
+          ok = url.protocol === "https:" && Boolean(url.hostname) && !url.username && !url.password;
+        } catch { ok = false; }
+      }
+      if (!ok) return res.status(400).json({ message: "Use a secure https link to the picture." });
+    }
+    const category = await Category.findByIdAndUpdate(req.params.id, { image }, { new: true });
+    if (!category) return res.status(404).json({ message: "Category not found" });
+    res.json(category);
+  } catch (err) {
+    next(err);
+  }
+});
+
 // DELETE /api/categories/:id - admin only
 router.delete("/:id", protect, requirePermission("store"), async (req, res, next) => {
   try {

@@ -28,7 +28,7 @@ export default function Directory() {
     api.get("/categories", { timeout: 10_000 }).then((res) => {
       if (active) setCategories(Array.isArray(res.data) ? res.data.slice(0, 14) : []);
     }).catch(() => {});
-    api.get("/products", { params: { sort: "createdAt", order: "desc", limit: 8 }, timeout: 10_000 }).then((res) => {
+    api.get("/products", { params: { sort: "createdAt", order: "desc", limit: 6 }, timeout: 10_000 }).then((res) => {
       const list = Array.isArray(res.data) ? res.data : res.data?.products || [];
       if (active) setProducts(list);
     }).catch(() => {});
@@ -81,23 +81,23 @@ export default function Directory() {
               <button type="button" onClick={() => setAttempt((n) => n + 1)} className="text-mall-accent hover:underline">Try again</button>
             </div>
           ) : (
-            <ul className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4 lg:grid-cols-4">
+            <ul className="grid grid-cols-3 gap-2 md:grid-cols-4 md:gap-3 lg:grid-cols-5 lg:gap-4">
               {floors.map((floor) => {
                 const n = counts[floor._id] || 0;
                 return (
                   <li key={floor._id}>
-                    <Link to={`/floor/${floor.slug}`} className="group relative block aspect-[4/5] overflow-hidden rounded-2xl bg-mall-800">
+                    <Link to={`/floor/${floor.slug}`} className="group relative block aspect-[3/4] overflow-hidden rounded-xl md:rounded-2xl bg-mall-800">
                       {floor.image ? (
                         <img src={floor.image} alt="" loading="lazy" decoding="async" onError={(e) => e.currentTarget.remove()} className="absolute inset-0 h-full w-full object-cover transition duration-500 group-hover:scale-105" />
                       ) : (
-                        <span className="absolute inset-0 flex items-center justify-center text-mall-accent/40"><FloorIcon floorNumber={floor.floorNumber} size={64} /></span>
+                        <span className="absolute inset-0 flex items-center justify-center text-mall-accent/40"><FloorIcon floorNumber={floor.floorNumber} size={40} /></span>
                       )}
                       <span className="absolute inset-0 bg-gradient-to-t from-mall-900/90 via-mall-900/20 to-transparent" />
-                      <span className="absolute left-3 right-3 bottom-3">
-                        <span className="block font-mono-tag text-[10px] uppercase tracking-widest text-mall-accent">Floor {floor.floorNumber}</span>
-                        <span className="block font-display text-lg md:text-xl leading-tight text-cream">{floor.name}</span>
+                      <span className="absolute left-2 right-2 bottom-2 md:left-3 md:right-3 md:bottom-3">
+                        <span className="block font-mono-tag text-[9px] md:text-[10px] uppercase tracking-widest text-mall-accent">Floor {floor.floorNumber}</span>
+                        <span className="block font-display text-sm md:text-base lg:text-lg leading-tight text-cream line-clamp-2">{floor.name}</span>
                       </span>
-                      <span className="absolute top-2.5 right-2.5 rounded-full bg-mall-900/70 px-2.5 py-1 text-[11px] text-cream backdrop-blur-sm">{n} {n === 1 ? "shop" : "shops"}</span>
+                      <span className="absolute top-1.5 right-1.5 md:top-2.5 md:right-2.5 rounded-full bg-mall-900/70 px-2 py-0.5 text-[10px] md:text-[11px] text-cream backdrop-blur-sm">{n}<span className="hidden md:inline"> {n === 1 ? "shop" : "shops"}</span></span>
                     </Link>
                   </li>
                 );

@@ -15,18 +15,18 @@ function ShopTile({ shop }) {
   const picture = shop.banner || shop.logo;
   return (
     <li>
-      <Link to={`/shop/${shop.slug}`} className="group relative block aspect-[4/3] overflow-hidden rounded-2xl bg-mall-800">
+      <Link to={`/shop/${shop.slug}`} className="group relative block aspect-square overflow-hidden rounded-xl md:rounded-2xl bg-mall-800">
         {picture ? (
           <img src={picture} alt="" loading="lazy" decoding="async" onError={(e) => e.currentTarget.remove()} className={`absolute inset-0 h-full w-full object-cover transition duration-500 group-hover:scale-105 ${closed ? "grayscale opacity-60" : ""}`} />
         ) : (
-          <span className="absolute inset-0 flex items-center justify-center text-mall-accent/40"><Store size={48} aria-hidden="true" /></span>
+          <span className="absolute inset-0 flex items-center justify-center text-mall-accent/40"><Store size={32} aria-hidden="true" /></span>
         )}
         <span className="absolute inset-0 bg-gradient-to-t from-mall-900/90 via-mall-900/10 to-transparent" />
-        <span className="absolute left-3 right-3 bottom-3">
-          <span className="block font-display text-lg leading-tight text-cream truncate">{shop.name}</span>
-          {shop.description ? <span className="block text-xs text-cream/70 truncate">{shop.description}</span> : null}
+        <span className="absolute left-2 right-2 bottom-2 md:left-3 md:right-3 md:bottom-3">
+          <span className="block font-display text-sm md:text-base lg:text-lg leading-tight text-cream line-clamp-2">{shop.name}</span>
+          {shop.description ? <span className="hidden md:block text-xs text-cream/70 truncate">{shop.description}</span> : null}
         </span>
-        {closed ? <span className="absolute top-2.5 right-2.5 rounded-full bg-mall-900/70 px-2.5 py-1 text-[11px] text-cream/80 backdrop-blur-sm">Closed</span> : null}
+        {closed ? <span className="absolute top-1.5 right-1.5 md:top-2.5 md:right-2.5 rounded-full bg-mall-900/70 px-2 py-0.5 text-[10px] md:text-[11px] text-cream/80 backdrop-blur-sm">Closed</span> : null}
       </Link>
     </li>
   );
@@ -73,7 +73,7 @@ export default function Floor() {
       if (res.data.isActive === false) return null;
       // Extras: the page still works if these fail.
       api.get(`/floors/${slug}/categories`).then((r) => { if (active) setCategories(Array.isArray(r.data) ? r.data : []); }).catch(() => {});
-      api.get("/products", { params: { floor: slug, limit: 8 } }).then((r) => {
+      api.get("/products", { params: { floor: slug, limit: 6 } }).then((r) => {
         const list = Array.isArray(r.data) ? r.data : r.data?.products || [];
         if (active) setProducts(list);
       }).catch(() => {});
@@ -152,7 +152,7 @@ export default function Floor() {
           ) : orderedShops.length === 0 ? (
             <p className="py-6 text-cream/50 text-sm">No shops on this floor yet.</p>
           ) : (
-            <ul className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4 lg:grid-cols-4">
+            <ul className="grid grid-cols-3 gap-2 md:grid-cols-4 md:gap-3 lg:grid-cols-5 lg:gap-4">
               {orderedShops.map((shop) => <ShopTile key={shop._id} shop={shop} />)}
             </ul>
           )}
