@@ -74,6 +74,30 @@ router.get("/admin/list", protect, requirePermission("store"), async (req, res, 
 });
 
 // GET /api/shops/:slug - a shop's own storefront page
+// GET /api/shops/:slug/categories - public. Categories with published products in this shop, most products first.
+router.get("/:slug/categories", async (req, res, next) => {
+  try {
+    const shop = await Shop.findOne({ slug: req.params.slug, isActive: true }).select("_id");
+    if (!shop) return res.status(404).json({ message: "Shop not found" });
+    const rows = await Product.aggregate([
+      {
+        $match: {
+          isActive: true,
+          $or: [{ status: "published" }, { status: { $exists: false } }],
+          category: { $type: "string", $ne: "" },
+          shop: shop._id,
+        },
+      },
+      { $group: { _id: "$category", count: { $sum: 1 } } },
+      { $sort: { count: -1, _id: 1 } },
+      { $limit: 16 },
+    ]);
+    res.json(rows.map((row) => ({ name: row._id, count: row.count })));
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.get("/:slug", async (req, res, next) => {
   try {
     const shop = await Shop.findOne({ slug: req.params.slug, isActive: true }).populate("floor", "name floorNumber slug");
