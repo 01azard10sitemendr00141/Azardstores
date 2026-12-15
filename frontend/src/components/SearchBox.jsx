@@ -35,6 +35,7 @@ export default function SearchBox({ className = "", compact = false }) {
   const [failed, setFailed] = useState(false);
   const [recent, setRecent] = useState(readRecent);
   const [categories, setCategories] = useState([]);
+  const [popular, setPopular] = useState([]);
   const inputRef = useRef(null);
   const sequence = useRef(0);
 
@@ -64,6 +65,14 @@ export default function SearchBox({ className = "", compact = false }) {
       .then((res) => setCategories(Array.isArray(res.data) ? res.data.slice(0, 8) : []))
       .catch(() => {});
   }, [open, categories.length]);
+
+  // What other shoppers search for, loaded once.
+  useEffect(() => {
+    if (!open || popular.length) return;
+    api.get("/products/popular-searches")
+      .then((res) => setPopular(Array.isArray(res.data) ? res.data.slice(0, 8) : []))
+      .catch(() => {});
+  }, [open, popular.length]);
 
   // Live suggestions, debounced.
   useEffect(() => {
@@ -188,8 +197,18 @@ export default function SearchBox({ className = "", compact = false }) {
                 </ul>
               </section>
             ) : null}
+            {popular.length > 0 ? (
+              <section aria-label="Popular searches" className="mb-4">
+                <h2 className="font-mono-tag text-[11px] uppercase tracking-widest text-mall-accent mb-2 px-1">Popular searches</h2>
+                <div className="flex flex-wrap gap-2">
+                  {popular.map((term) => (
+                    <Link key={term} to={`/search?q=${encodeURIComponent(term)}`} onClick={close} className="h-10 px-4 rounded-full bg-mall-700 text-sm flex items-center hover:bg-mall-accent hover:text-mall-900 transition">{term}</Link>
+                  ))}
+                </div>
+              </section>
+            ) : null}
             <PopularCategories categories={categories} />
-            {!recent.length && !categories.length ? <p className="px-1 py-2 text-sm text-cream/60">Type to search products, shops and categories.</p> : null}
+            {!recent.length && !categories.length && !popular.length ? <p className="px-1 py-2 text-sm text-cream/60">Type to search products, shops and categories.</p> : null}
           </>
         ) : (
           <>

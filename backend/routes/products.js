@@ -1,5 +1,7 @@
 const express = require("express");
 const { applyContentFields } = require("../utils/productContent");
+const { buildSearchClauses, normalizeTerm } = require("../utils/searchMatch");
+const SearchTerm = require("../models/SearchTerm");
 const { withFormattedContent, formatLegacyDescription, autoFillContent } = require("../utils/legacyDescription");
 const multer = require("multer");
 const crypto = require("crypto");
@@ -335,7 +337,7 @@ router.get("/", async (req, res, next) => {
       if (maxPrice !== null) range.$lte = maxPrice;
       filter.$and.push({ $or: [{ price: range }, { "variants.price": range }] });
     }
-    if (search) filter.$text = { $search: search };
+    if (search) filter.$and.push(...buildSearchClauses(search));
     // Exact (case-insensitive) match, not a substring search — brand/category
     // pages want "Nike" to mean Nike, not everything containing "nike".
     // Escaped since these come straight from the URL and $regex would
@@ -363,10 +365,28 @@ router.get("/", async (req, res, next) => {
       ? await Promise.all([productsQuery, Product.countDocuments(filter)])
       : [await productsQuery, null];
 
+    // Count what shoppers search for (only from the results page, only when something was found).
+    const recordedTerm = search && pageNumber === 1 && total > 0 && queryText(req.query.record, 5) === "true" ? normalizeTerm(search) : "";
+    if (recordedTerm) {
+      SearchTerm.updateOne({ term: recordedTerm }, { $inc: { count: 1 }, $set: { lastSearchedAt: new Date() } }, { upsert: true }).catch(() => {});
+    }
+
     res.json({
       products: products.map((product) => serializeAvailableInventory(product, activeInventoryShopIds)),
       ...(includeTotal ? { total, page: pageNumber, pages: Math.ceil(total / pageSize) } : {}),
     });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// GET /api/products/popular-searches - public. What shoppers search for most, recently.
+router.get("/popular-searches", async (_req, res, next) => {
+  try {
+    const since = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
+    const rows = await SearchTerm.find({ count: { $gte: 2 }, lastSearchedAt: { $gte: since } }).sort({ count: -1 }).limit(8).select("term -_id").lean();
+    res.set("Cache-Control", "public, max-age=300");
+    res.json(rows.map((row) => row.term));
   } catch (err) {
     next(err);
   }

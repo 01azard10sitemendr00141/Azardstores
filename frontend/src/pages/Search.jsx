@@ -1,9 +1,12 @@
 import { useEffect, useState, useRef, useCallback } from "react";
 import { useSearchParams, Link } from "react-router-dom";
-import { X, ArrowUpDown, ShoppingBasket } from "lucide-react";
+import { X, ArrowUpDown, ShoppingBasket, SlidersHorizontal } from "lucide-react";
 import api from "../api/client";
 import StripProductCard from "../components/StripProductCard";
 import Breadcrumbs from "../components/Breadcrumbs";
+import PriceFilter from "../components/PriceFilter";
+import FilterSheet from "../components/FilterSheet";
+import closestTerm from "../utils/closestTerm";
 import { useBadges } from "../context/BadgesContext";
 
 const PURPOSES = [
@@ -12,13 +15,6 @@ const PURPOSES = [
   { value: "travel",  label: "Travel" },
   { value: "home",    label: "Home" },
   { value: "fitness", label: "Fitness" },
-];
-
-const PRICE_RANGES = [
-  { label: "Under 5,000", min: "", max: "5000" },
-  { label: "5,000 – 20,000", min: "5000", max: "20000" },
-  { label: "20,000 – 50,000", min: "20000", max: "50000" },
-  { label: "Over 50,000", min: "50000", max: "" },
 ];
 
 const SORT_OPTIONS = [
@@ -58,8 +54,9 @@ export default function SearchPage() {
   const [activeFloor, setActiveFloor] = useState(searchParams.get("floor") || "");
   const [minPrice, setMinPrice] = useState(searchParams.get("min") || "");
   const [maxPrice, setMaxPrice] = useState(searchParams.get("max") || "");
-  const [minDraft, setMinDraft] = useState(searchParams.get("min") || "");
-  const [maxDraft, setMaxDraft] = useState(searchParams.get("max") || "");
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [knownNames, setKnownNames] = useState([]);
+  const [categoryList, setCategoryList] = useState([]);
   const [floors, setFloors] = useState([]);
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -82,9 +79,23 @@ export default function SearchPage() {
     setActiveFloor(searchParams.get("floor") || "");
     setMinPrice(searchParams.get("min") || "");
     setMaxPrice(searchParams.get("max") || "");
-    setMinDraft(searchParams.get("min") || "");
-    setMaxDraft(searchParams.get("max") || "");
   }, [searchParams]);
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([api.get("/categories").catch(() => ({ data: [] })), api.get("/brands").catch(() => ({ data: [] }))]).then(([cats, brands]) => {
+      if (!active) return;
+      const categories = Array.isArray(cats.data) ? cats.data : [];
+      const brandList = Array.isArray(brands.data) ? brands.data : brands.data?.brands || [];
+      setCategoryList(categories.slice(0, 8));
+      setKnownNames([
+        ...categories.map((c) => c.name),
+        ...categories.flatMap((c) => (c.subcategories || []).map((sc) => sc.name)),
+        ...brandList.map((b) => b.name),
+      ]);
+    });
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -113,6 +124,7 @@ export default function SearchPage() {
     if (floor) params.floor = floor;
     if (price?.min) params.minPrice = price.min;
     if (price?.max) params.maxPrice = price.max;
+    if (q) params.record = true;
     if (sortVal === "price-asc") { params.sort = "price"; params.order = "asc"; }
     if (sortVal === "price-desc") { params.sort = "price"; params.order = "desc"; }
     if (sortVal === "newest") { params.sort = "createdAt"; params.order = "desc"; }
@@ -178,16 +190,13 @@ export default function SearchPage() {
     setActivePurpose((prev) => (prev === val ? "" : val));
   }
 
-  function applyPrice(nextMin = minDraft, nextMax = maxDraft) {
-    const clean = (v) => String(v).replace(/[^\d]/g, "").slice(0, 9);
-    let lo = clean(nextMin);
-    let hi = clean(nextMax);
-    if (lo && hi && Number(lo) > Number(hi)) [lo, hi] = [hi, lo];
-    setMinPrice(lo); setMaxPrice(hi); setMinDraft(lo); setMaxDraft(hi);
+  function setPrice(lo, hi) {
+    setMinPrice(lo);
+    setMaxPrice(hi);
   }
 
   function clearAll() {
-    setMinPrice(""); setMaxPrice(""); setMinDraft(""); setMaxDraft("");
+    setMinPrice(""); setMaxPrice("");
     setActiveFloor("");
     setQuery("");
     setActiveBadge("");
@@ -207,6 +216,48 @@ export default function SearchPage() {
     ? `Shop for ${PURPOSES.find((p) => p.value === activePurpose)?.label || ""}`
     : "All Products";
 
+  const activeFilterCount = [activeFloor, activeFlashSale || activeBadge, activePurpose, minPrice || maxPrice].filter(Boolean).length;
+  const chipRow = (wrap) => `flex gap-2 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${wrap ? "flex-wrap" : "overflow-x-auto md:flex-wrap md:overflow-visible"}`;
+  const groupTitle = "font-mono-tag text-[9px] uppercase text-cream/30 tracking-widest mb-2";
+  function renderGroups(wrap) {
+    return (
+      <>
+        {floors.length > 0 ? (
+          <div>
+            <p className={groupTitle}>Floor</p>
+            <div className={chipRow(wrap)}>
+              {floors.map((f) => (
+                <Pill key={f._id} label={`Floor ${f.floorNumber}`} active={activeFloor === f.slug} onClick={() => setActiveFloor((prev) => (prev === f.slug ? "" : f.slug))} />
+              ))}
+            </div>
+          </div>
+        ) : null}
+        <div>
+          <p className={groupTitle}>Deals</p>
+          <div className={chipRow(wrap)}>
+            <Pill label="Flash Sale" active={activeFlashSale} onClick={toggleFlashSale} />
+            {badges.map((b) => (
+              <Pill key={b._id} label={b.chipLabel} active={activeBadge === b.slug} onClick={() => toggleBadge(b.slug)} />
+            ))}
+          </div>
+        </div>
+        <div>
+          <p className={groupTitle}>Purpose</p>
+          <div className={chipRow(wrap)}>
+            {PURPOSES.map((p) => (
+              <Pill key={p.value} label={p.label} active={activePurpose === p.value} onClick={() => togglePurpose(p.value)} />
+            ))}
+          </div>
+        </div>
+        <div>
+          <p className={groupTitle}>Price (KSh)</p>
+          <PriceFilter min={minPrice} max={maxPrice} onChange={setPrice} />
+        </div>
+      </>
+    );
+  }
+  const suggestion = query && !loading && products.length === 0 ? closestTerm(query, knownNames) : "";
+
   return (
     <div className="min-h-screen bg-mall-900">
 
@@ -220,49 +271,18 @@ export default function SearchPage() {
           <p className="mt-1 text-sm text-cream/50">{totalResults === 0 ? "No results" : `${totalResults} product${totalResults !== 1 ? "s" : ""} found`}</p>
         ) : null}
 
-        <div className="mt-5 space-y-4">
-          {floors.length > 0 ? (
-            <div>
-              <p className="font-mono-tag text-[9px] uppercase text-cream/30 tracking-widest mb-2">Floor</p>
-              <div className="flex gap-2 overflow-x-auto md:flex-wrap md:overflow-visible pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                {floors.map((f) => (
-                  <Pill key={f._id} label={`Floor ${f.floorNumber}`} active={activeFloor === f.slug} onClick={() => setActiveFloor((prev) => (prev === f.slug ? "" : f.slug))} />
-                ))}
-              </div>
-            </div>
-          ) : null}
-          <div>
-            <p className="font-mono-tag text-[9px] uppercase text-cream/30 tracking-widest mb-2">Deals</p>
-            <div className="flex gap-2 overflow-x-auto md:flex-wrap md:overflow-visible pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-              <Pill label="Flash Sale" active={activeFlashSale} onClick={toggleFlashSale} />
-              {badges.map((b) => (
-                <Pill key={b._id} label={b.chipLabel} active={activeBadge === b.slug} onClick={() => toggleBadge(b.slug)} />
-              ))}
-            </div>
-          </div>
-          <div>
-            <p className="font-mono-tag text-[9px] uppercase text-cream/30 tracking-widest mb-2">Purpose</p>
-            <div className="flex gap-2 overflow-x-auto md:flex-wrap md:overflow-visible pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-              {PURPOSES.map((p) => (
-                <Pill key={p.value} label={p.label} active={activePurpose === p.value} onClick={() => togglePurpose(p.value)} />
-              ))}
-            </div>
-          </div>
-          <div>
-            <p className="font-mono-tag text-[9px] uppercase text-cream/30 tracking-widest mb-2">Price (KSh)</p>
-            <div className="flex gap-2 overflow-x-auto md:flex-wrap md:overflow-visible pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-              {PRICE_RANGES.map((r) => (
-                <Pill key={r.label} label={r.label} active={minPrice === r.min && maxPrice === r.max} onClick={() => (minPrice === r.min && maxPrice === r.max ? applyPrice("", "") : applyPrice(r.min, r.max))} />
-              ))}
-            </div>
-            <form onSubmit={(e) => { e.preventDefault(); applyPrice(); }} className="mt-2 flex items-center gap-2">
-              <input aria-label="Lowest price" inputMode="numeric" value={minDraft} onChange={(e) => setMinDraft(e.target.value)} placeholder="Min" className="w-24 rounded-full border border-cream/10 bg-mall-800 px-3 py-1.5 text-sm text-cream placeholder-cream/30 outline-none focus:border-mall-accent" />
-              <span aria-hidden="true" className="text-cream/30">to</span>
-              <input aria-label="Highest price" inputMode="numeric" value={maxDraft} onChange={(e) => setMaxDraft(e.target.value)} placeholder="Max" className="w-24 rounded-full border border-cream/10 bg-mall-800 px-3 py-1.5 text-sm text-cream placeholder-cream/30 outline-none focus:border-mall-accent" />
-              <button type="submit" className="rounded-full bg-mall-accent px-4 py-1.5 text-sm font-semibold text-mall-900">Apply</button>
-            </form>
-          </div>
+        <div className="mt-5">
+          <div className="hidden md:block space-y-4">{renderGroups(false)}</div>
+          <FilterSheet open={filtersOpen} onClose={() => setFiltersOpen(false)} onClear={clearAll} resultLabel={totalResults ? `Show ${totalResults} products` : "Done"}>
+            {renderGroups(true)}
+          </FilterSheet>
+        </div>
+        <div className="mt-4 space-y-4">
           <div className="flex items-center justify-between gap-3 border-b border-cream/10 pb-3">
+            <button type="button" onClick={() => setFiltersOpen(true)} className="md:hidden flex items-center gap-2 rounded-full border border-cream/15 px-4 py-2 text-sm text-cream/80">
+              <SlidersHorizontal size={15} aria-hidden="true" />
+              Filters{activeFilterCount ? <span className="rounded-full bg-mall-accent px-1.5 text-[11px] font-semibold text-mall-900">{activeFilterCount}</span> : null}
+            </button>
             <label className="flex items-center gap-2 text-xs text-cream/55">
               <ArrowUpDown size={13} aria-hidden="true" />
               Sort
@@ -298,22 +318,32 @@ export default function SearchPage() {
 
         {/* Empty state */}
         {!loading && !loadError && products.length === 0 && (
-          <div className="py-20 text-center">
-            <ShoppingBasket size={48} className="text-cream/10 mx-auto mb-4" />
-            <p className="font-display text-2xl text-cream/30 mb-2">Nothing found</p>
-            <p className="text-cream/25 text-sm mb-6">
-              Try a different search term or remove some filters.
-            </p>
-            <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
+          <div className="py-12 sm:py-16 text-center">
+            <ShoppingBasket size={44} className="text-cream/15 mx-auto mb-4" aria-hidden="true" />
+            <p className="font-display text-2xl text-cream/60 mb-2">{query ? `Nothing found for “${query}”` : "Nothing found"}</p>
+            {suggestion ? (
+              <p className="text-cream/60 text-sm mb-2">Did you mean{" "}
+                <Link to={`/search?q=${encodeURIComponent(suggestion)}`} className="text-mall-accent hover:underline font-medium">{suggestion}</Link>?
+              </p>
+            ) : null}
+            <p className="text-cream/40 text-sm mb-6">{hasFilters && (activeFloor || activeBadge || activeFlashSale || activePurpose || minPrice || maxPrice) ? "Try removing a filter, or check the spelling." : "Check the spelling or try fewer words."}</p>
+            <div className="flex flex-wrap items-center justify-center gap-3 mb-8">
               {hasFilters && (
-                <button onClick={clearAll} className="text-mall-accent hover:underline text-sm">
-                  Clear all filters
-                </button>
+                <button onClick={clearAll} className="rounded-full border border-cream/15 px-4 py-2 text-sm text-cream/80 hover:border-mall-accent">Clear all filters</button>
               )}
-              <Link to="/directory" className="text-cream/40 hover:text-mall-accent text-sm transition">
-                Browse the directory →
-              </Link>
+              <Link to="/contact" className="rounded-full bg-mall-accent px-4 py-2 text-sm font-semibold text-mall-900">Request this item</Link>
+              <Link to="/directory" className="text-cream/50 hover:text-mall-accent text-sm transition">Browse the mall →</Link>
             </div>
+            {categoryList.length > 0 ? (
+              <div className="mx-auto max-w-2xl">
+                <p className="font-mono-tag text-[10px] uppercase text-cream/30 tracking-widest mb-3">Or browse a category</p>
+                <div className="flex flex-wrap justify-center gap-2">
+                  {categoryList.map((c) => (
+                    <Link key={c._id || c.name} to={`/categories/${encodeURIComponent(c.name)}`} className="rounded-full bg-mall-800 px-4 py-2 text-sm text-cream/80 hover:bg-mall-700 hover:text-cream transition">{c.name}</Link>
+                  ))}
+                </div>
+              </div>
+            ) : null}
           </div>
         )}
 

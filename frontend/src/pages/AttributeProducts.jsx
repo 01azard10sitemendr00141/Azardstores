@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { useParams, Link } from "react-router-dom";
-import { Package, Tag, ArrowUpDown } from "lucide-react";
+import { Package, Tag, ArrowUpDown, SlidersHorizontal } from "lucide-react";
 import api from "../api/client";
 import Breadcrumbs from "../components/Breadcrumbs";
 import StripProductCard from "../components/StripProductCard";
+import PriceFilter from "../components/PriceFilter";
+import FilterSheet from "../components/FilterSheet";
 
 const SORTS = {
   new: { label: "Newest", params: { sort: "createdAt", order: "desc" } },
@@ -35,6 +37,10 @@ export default function AttributeProducts({ attribute, parentAttribute, label })
   const requestGeneration = useRef(0);
   const [sortKey, setSortKey] = useState("new");
   const [categoryInfo, setCategoryInfo] = useState(null);
+  const [minPrice, setMinPrice] = useState("");
+  const [maxPrice, setMaxPrice] = useState("");
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const priceActive = Boolean(minPrice || maxPrice);
 
   // The category (for its picture and subcategories), so the page can offer them as circles.
   const categoryName = attribute === "category" ? decoded : parentAttribute === "category" ? decodedParent : "";
@@ -50,7 +56,7 @@ export default function AttributeProducts({ attribute, parentAttribute, label })
     return () => { active = false; };
   }, [categoryName]);
 
-  useEffect(() => { setSortKey("new"); }, [attribute, decoded, decodedParent]);
+  useEffect(() => { setSortKey("new"); setMinPrice(""); setMaxPrice(""); }, [attribute, decoded, decodedParent]);
 
   useEffect(() => {
     const generation = ++requestGeneration.current;
@@ -61,7 +67,7 @@ export default function AttributeProducts({ attribute, parentAttribute, label })
     setProducts([]);
     setPage(1);
     window.scrollTo(0, 0);
-    api.get("/products", { params: { [attribute]: decoded, ...(parentAttribute && decodedParent ? { [parentAttribute]: decodedParent } : {}), limit: 40, page: 1, ...SORTS[sortKey].params } })
+    api.get("/products", { params: { [attribute]: decoded, ...(parentAttribute && decodedParent ? { [parentAttribute]: decodedParent } : {}), limit: 40, page: 1, ...SORTS[sortKey].params, ...(minPrice ? { minPrice } : {}), ...(maxPrice ? { maxPrice } : {}) } })
       .then((res) => {
         if (generation !== requestGeneration.current) return;
         setProducts(res.data.products || []);
@@ -77,14 +83,14 @@ export default function AttributeProducts({ attribute, parentAttribute, label })
     return () => {
       if (requestGeneration.current === generation) requestGeneration.current += 1;
     };
-  }, [attribute, parentAttribute, decoded, decodedParent, retry, sortKey]);
+  }, [attribute, parentAttribute, decoded, decodedParent, retry, sortKey, minPrice, maxPrice]);
 
   function loadMore() {
     setLoadingMore(true);
     setLoadMoreError("");
     const nextPage = page + 1;
     const generation = requestGeneration.current;
-    api.get("/products", { params: { [attribute]: decoded, ...(parentAttribute && decodedParent ? { [parentAttribute]: decodedParent } : {}), limit: 40, page: nextPage, ...SORTS[sortKey].params } })
+    api.get("/products", { params: { [attribute]: decoded, ...(parentAttribute && decodedParent ? { [parentAttribute]: decodedParent } : {}), limit: 40, page: nextPage, ...SORTS[sortKey].params, ...(minPrice ? { minPrice } : {}), ...(maxPrice ? { maxPrice } : {}) } })
       .then((res) => {
         if (generation !== requestGeneration.current) return;
         setProducts((prev) => [...prev, ...(res.data.products || [])]);
@@ -98,7 +104,7 @@ export default function AttributeProducts({ attribute, parentAttribute, label })
       });
   }
 
-  if (loading && products.length === 0 && !loadError) {
+  if (loading && products.length === 0 && !loadError && !priceActive) {
     return (
       <div className="min-h-screen bg-mall-900 flex items-center justify-center">
         <div className="w-6 h-6 border-2 border-mall-accent/30 border-t-mall-accent rounded-full animate-spin" />
@@ -154,9 +160,13 @@ export default function AttributeProducts({ attribute, parentAttribute, label })
         ) : null}
 
         {/* Sort */}
-        {products.length > 0 ? (
+        {products.length > 0 || priceActive ? (
           <div className="mb-4 flex items-center justify-between gap-3 border-b border-cream/10 pb-3">
-            <p className="text-sm text-cream/50">Showing {products.length} of {total}</p>
+            <button type="button" onClick={() => setFiltersOpen(true)} className="flex items-center gap-2 rounded-full border border-cream/15 px-4 py-2 text-sm text-cream/80 hover:border-mall-accent">
+              <SlidersHorizontal size={15} aria-hidden="true" />
+              Price{priceActive ? <span className="rounded-full bg-mall-accent px-1.5 text-[11px] font-semibold text-mall-900">1</span> : null}
+            </button>
+            <p className="hidden sm:block text-sm text-cream/50">Showing {products.length} of {total}</p>
             <label className="flex items-center gap-2 text-xs text-cream/55">
               <ArrowUpDown size={13} aria-hidden="true" />
               <span className="sr-only sm:not-sr-only">Sort</span>
@@ -166,6 +176,10 @@ export default function AttributeProducts({ attribute, parentAttribute, label })
             </label>
           </div>
         ) : null}
+
+        <FilterSheet open={filtersOpen} title="Filter by price" onClose={() => setFiltersOpen(false)} onClear={priceActive ? () => { setMinPrice(""); setMaxPrice(""); } : null} resultLabel={total ? `Show ${total} products` : "Done"}>
+          <PriceFilter min={minPrice} max={maxPrice} onChange={(lo, hi) => { setMinPrice(lo); setMaxPrice(hi); }} />
+        </FilterSheet>
 
         {/* ── Products ───────────────────────────────────────────────── */}
         {loadError ? (
@@ -182,8 +196,9 @@ export default function AttributeProducts({ attribute, parentAttribute, label })
             <Tag size={40} className="text-cream/20 mx-auto mb-3" />
             <p className="text-cream/40 font-display text-xl">No products found</p>
             <p className="text-cream/30 text-sm mt-1">
-              Nothing matches this {label.toLowerCase()} right now.
+              {priceActive ? "Nothing in this price range." : `Nothing matches this ${label.toLowerCase()} right now.`}
             </p>
+            {priceActive ? <button type="button" onClick={() => { setMinPrice(""); setMaxPrice(""); }} className="mt-3 text-sm text-mall-accent hover:underline">Clear the price filter</button> : null}
             <Link to="/directory" className="inline-block mt-4 text-mall-accent hover:underline text-sm">
               Browse the mall →
             </Link>
