@@ -1,5 +1,6 @@
 import { Suspense, lazy } from "react";
 import { Plus, X } from "lucide-react";
+import api from "../../api/client";
 
 // The editor (and its library) loads only when an admin opens a product form.
 const RichTextEditor = lazy(() => import("./RichTextEditor"));
@@ -73,6 +74,19 @@ export default function ProductContentFields({ form, set, descriptionId }) {
             id={descriptionId}
             value={form.longDescriptionDoc}
             fallbackText={form.longDescription}
+            onAutoFormat={async (text) => {
+              const res = await api.post("/products/admin/format-preview", { text });
+              const found = res.data || {};
+              if (found.specs?.length) {
+                const have = new Set((form.specs || []).map((r) => String(r.label).toLowerCase()));
+                set("specs", [...(form.specs || []), ...found.specs.filter((r) => !have.has(r.label.toLowerCase()))]);
+              }
+              if (found.inTheBox?.length) {
+                const have = new Set((form.inTheBox || []).map((v) => String(v).toLowerCase()));
+                set("inTheBox", [...(form.inTheBox || []), ...found.inTheBox.filter((v) => !have.has(v.toLowerCase()))]);
+              }
+              return found.doc;
+            }}
             onChange={(doc, empty) => {
               set("longDescriptionDoc", doc);
               if (empty) set("longDescription", "");

@@ -1,3 +1,4 @@
+import { useRef, useState } from "react";
 import { useEditor, EditorContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Underline from "@tiptap/extension-underline";
@@ -5,7 +6,7 @@ import Link from "@tiptap/extension-link";
 import Placeholder from "@tiptap/extension-placeholder";
 import {
   Bold, Italic, Underline as UnderlineIcon, List, ListOrdered, Quote, Minus,
-  Link2, Undo2, Redo2, Heading2, Heading3,
+  Link2, Undo2, Redo2, Heading2, Heading3, Wand2,
 } from "lucide-react";
 
 // Turns an old plain-text description into editor content, so existing products open with their text.
@@ -44,7 +45,35 @@ function Divider() {
 
 // value: editor JSON (or null). fallbackText: the old plain description, used when there is no JSON yet.
 // onChange(doc, isEmpty): doc is editor JSON, or null when the editor is empty.
-export default function RichTextEditor({ id, value, fallbackText, onChange, placeholder = "Write the description. Use the buttons above for headings, bold text and lists." }) {
+export default function RichTextEditor({ id, value, fallbackText, onChange, onAutoFormat, placeholder = "Write the description. Use the buttons above for headings, bold text and lists." }) {
+  const editorRef = useRef(null);
+  const autoFormatRef = useRef(onAutoFormat);
+  autoFormatRef.current = onAutoFormat;
+  const [note, setNote] = useState("");
+
+  // Sorts text into sections (headings, bullets, specifications, box contents). mode "replace" swaps the
+  // whole description, "insert" adds the result where the cursor is.
+  async function autoFormat(text, mode) {
+    const ed = editorRef.current;
+    if (!ed || !autoFormatRef.current) return false;
+    setNote("Sorting into sections…");
+    try {
+      const doc = await autoFormatRef.current(text);
+      if (doc && doc.content?.length) {
+        if (mode === "replace") ed.chain().focus().setContent(doc, true).run();
+        else ed.chain().focus().insertContent(doc.content).run();
+      } else if (mode === "insert") {
+        ed.chain().focus().insertContent(text).run();
+      }
+      setNote("Sorted into sections. Check the Highlights, Specifications and box lists below.");
+      return true;
+    } catch {
+      setNote("Could not sort this text automatically.");
+      if (mode === "insert") ed.chain().focus().insertContent(text).run();
+      return false;
+    }
+  }
+
   const editor = useEditor({
     extensions: [
       StarterKit.configure({ heading: { levels: [2, 3] }, codeBlock: false, code: false, strike: false }),
@@ -54,6 +83,19 @@ export default function RichTextEditor({ id, value, fallbackText, onChange, plac
     ],
     content: value || plainToDoc(fallbackText) || "",
     editorProps: {
+      // Plain text pasted from a supplier or marketplace is sorted automatically. Text copied from a
+      // web page keeps its own formatting.
+      handlePaste: (_view, event) => {
+        const data = event.clipboardData;
+        if (!data || !autoFormatRef.current) return false;
+        if (data.getData("text/html")) return false;
+        const text = data.getData("text/plain");
+        const lineCount = text.split(/\r?\n/).filter((l) => l.trim()).length;
+        if (!(lineCount >= 3 || /\\n/.test(text))) return false;
+        event.preventDefault();
+        autoFormat(text, "insert");
+        return true;
+      },
       attributes: {
         id: id || "",
         role: "textbox",
@@ -68,6 +110,7 @@ export default function RichTextEditor({ id, value, fallbackText, onChange, plac
     },
   });
 
+  editorRef.current = editor;
   if (!editor) return <div className="min-h-[12rem] rounded-xl border border-cream/10 bg-mall-800" />;
 
   function setLink() {
@@ -98,10 +141,14 @@ export default function RichTextEditor({ id, value, fallbackText, onChange, plac
         <ToolButton label="Divider line" onClick={() => chain().setHorizontalRule().run()}><Minus size={18} /></ToolButton>
         <ToolButton label="Link" active={editor.isActive("link")} onClick={setLink}><Link2 size={17} /></ToolButton>
         <Divider />
+        {onAutoFormat ? (
+          <ToolButton label="Auto-format: sort this text into sections" onClick={() => autoFormat(editor.getText({ blockSeparator: "\n" }), "replace")}><Wand2 size={17} /></ToolButton>
+        ) : null}
         <ToolButton label="Undo" disabled={!editor.can().undo()} onClick={() => chain().undo().run()}><Undo2 size={17} /></ToolButton>
         <ToolButton label="Redo" disabled={!editor.can().redo()} onClick={() => chain().redo().run()}><Redo2 size={17} /></ToolButton>
       </div>
       <EditorContent editor={editor} />
+      {note ? <p role="status" className="border-t border-cream/10 px-4 py-2 text-xs text-cream/50">{note}</p> : null}
     </div>
   );
 }

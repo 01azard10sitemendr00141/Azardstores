@@ -191,4 +191,20 @@ function withFormattedContent(product) {
   return product;
 }
 
-module.exports = { formatLegacyDescription, withFormattedContent, cleanShortDescription };
+// On save: a product whose description was only typed or imported as plain text gets its sections
+// sorted automatically. Only acts when the form clearly sent "no formatted content yet".
+function autoFillContent(target, { isCreate = false } = {}) {
+  if (!target || typeof target.longDescription !== "string" || !target.longDescription.trim()) return target;
+  if (target.longDescriptionDoc) return target;
+  const noDoc = target.longDescriptionDoc === null || (isCreate && target.longDescriptionDoc === undefined);
+  const noSpecs = isCreate ? !target.specs?.length : Array.isArray(target.specs) && target.specs.length === 0;
+  const noBox = isCreate ? !target.inTheBox?.length : Array.isArray(target.inTheBox) && target.inTheBox.length === 0;
+  if (!noDoc || !noSpecs || !noBox) return target;
+  const { doc, specs, inTheBox } = formatLegacyDescription(target.longDescription);
+  if (doc) target.longDescriptionDoc = doc;
+  if (specs.length) target.specs = specs;
+  if (inTheBox.length) target.inTheBox = inTheBox;
+  return target;
+}
+
+module.exports = { formatLegacyDescription, withFormattedContent, cleanShortDescription, autoFillContent };

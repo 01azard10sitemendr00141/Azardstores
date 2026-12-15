@@ -1,6 +1,6 @@
 const express = require("express");
 const { applyContentFields } = require("../utils/productContent");
-const { withFormattedContent } = require("../utils/legacyDescription");
+const { withFormattedContent, formatLegacyDescription, autoFillContent } = require("../utils/legacyDescription");
 const multer = require("multer");
 const crypto = require("crypto");
 const mongoose = require("mongoose");
@@ -390,6 +390,13 @@ router.get("/admin/list", protect, requirePermission("stock"), async (req, res, 
 
 // Saves the tidied sections for every product that still only has an old plain-text description.
 // { dryRun: true } only counts them. Existing written content is never overwritten.
+// Sorts pasted text into sections for the editor to show. Nothing is saved here.
+router.post("/admin/format-preview", protect, requirePermission("stock"), (req, res) => {
+  const text = typeof req.body?.text === "string" ? req.body.text : "";
+  if (!text.trim() || text.length > 60000) return res.status(400).json({ message: "Send the description text to format." });
+  res.json(formatLegacyDescription(text));
+});
+
 router.post("/admin/format-descriptions", protect, requirePermission("stock"), async (req, res, next) => {
   try {
     const dryRun = req.body?.dryRun !== false;
@@ -889,6 +896,7 @@ router.post("/", protect, requirePermission("stock"), async (req, res, next) => 
     const safeBody = Object.fromEntries(Object.entries(body).filter(([key]) => createFields.has(key)));
     const contentError = applyContentFields(safeBody);
     if (contentError) return res.status(400).json({ message: contentError });
+    autoFillContent(safeBody, { isCreate: true });
     const badgeFields = normalizeProductBadges(safeBody);
     if (badgeFields.error) return res.status(400).json({ message: badgeFields.error });
     Object.assign(safeBody, badgeFields);
@@ -968,6 +976,7 @@ router.put("/:id", protect, requirePermission("stock"), async (req, res, next) =
     const updates = Object.fromEntries(Object.entries(req.body).filter(([key]) => editableFields.has(key)));
     const contentError = applyContentFields(updates);
     if (contentError) return res.status(400).json({ message: contentError });
+    autoFillContent(updates);
     if (updates.badge !== undefined || updates.badges !== undefined) {
       const badgeFields = normalizeProductBadges(updates);
       if (badgeFields.error) return res.status(400).json({ message: badgeFields.error });
