@@ -47,3 +47,20 @@ test("withFormattedContent never overwrites written content", () => {
 test("empty input", () => {
   assert.deepEqual(formatLegacyDescription("  \n \n"), { doc: null, specs: [], inTheBox: [] });
 });
+
+// Real data often holds the two characters backslash + n instead of line breaks.
+const lenovo = String.raw`\n Tech Specs \n \n \n \n PERFORMANCE \n \n \n \n Processor \n Up to Intel vPro ® , Evo™ Edition platform with Intel ® Core™ Ultra 7 (H / U series) \n \n \n \n Operating System \n \n \n \n Windows 11 Pro \n Windows 11 Home \n Linux ® \n \n \n \n \n \n Graphics \n \n \n Intel ® Arc™ graphics (with H Series processors) \n Intel ® integrated graphics (with U Series processors) \n \n \n \n Memory \n \n Up to 64GB LPDDR5x (5600MHz) dual channel \n \n \n Storage \n \n Up to 2TB \n`;
+
+test("backslash-n text and label-then-value blocks become a specifications table", () => {
+  const { doc, specs } = formatLegacyDescription(lenovo);
+  assert.equal(doc, null);
+  assert.deepEqual(specs.map((s) => s.label), ["Processor", "Operating System", "Graphics", "Memory", "Storage"]);
+  assert.equal(specs[1].value, "Windows 11 Pro; Windows 11 Home; Linux ®");
+  assert.match(specs[0].value, /^Up to Intel vPro/);
+});
+
+test("short descriptions lose their backslash-n text", () => {
+  const { cleanShortDescription } = require("../utils/legacyDescription");
+  assert.equal(cleanShortDescription(String.raw`\n \n Compact laptop \n AI performance \n \n`), "Compact laptop\nAI performance");
+  assert.equal(cleanShortDescription("Already fine"), null);
+});

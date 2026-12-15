@@ -1,6 +1,6 @@
 const express = require("express");
 const { applyContentFields } = require("../utils/productContent");
-const { formatLegacyDescription, withFormattedContent } = require("../utils/legacyDescription");
+const { withFormattedContent } = require("../utils/legacyDescription");
 const multer = require("multer");
 const crypto = require("crypto");
 const mongoose = require("mongoose");
@@ -393,7 +393,7 @@ router.get("/admin/list", protect, requirePermission("stock"), async (req, res, 
 router.post("/admin/format-descriptions", protect, requirePermission("stock"), async (req, res, next) => {
   try {
     const dryRun = req.body?.dryRun !== false;
-    const filter = {
+    const needsSections = {
       longDescription: { $type: "string", $ne: "" },
       $and: [
         { $or: [{ longDescriptionDoc: null }, { longDescriptionDoc: { $exists: false } }] },
@@ -401,6 +401,9 @@ router.post("/admin/format-descriptions", protect, requirePermission("stock"), a
         { $or: [{ inTheBox: { $exists: false } }, { inTheBox: { $size: 0 } }] },
       ],
     };
+    // Short descriptions that hold the two characters backslash + n instead of line breaks.
+    const hasEscapedBreaks = { description: { $regex: "\\\\(n|r|t)" } };
+    const filter = { $or: [needsSections, hasEscapedBreaks] };
     let candidates = 0;
     let updated = 0;
     let batch = [];
@@ -410,12 +413,17 @@ router.post("/admin/format-descriptions", protect, requirePermission("stock"), a
       updated += result.modifiedCount || 0;
       batch = [];
     }
-    for await (const product of Product.find(filter).select("longDescription").lean().cursor()) {
-      const { doc, specs, inTheBox } = formatLegacyDescription(product.longDescription);
-      if (!doc && !specs.length && !inTheBox.length) continue;
+    for await (const product of Product.find(filter).select("description longDescription longDescriptionDoc specs inTheBox").lean().cursor()) {
+      const fixed = withFormattedContent({ ...product });
+      const set = {};
+      if (fixed.longDescriptionDoc && !product.longDescriptionDoc) set.longDescriptionDoc = fixed.longDescriptionDoc;
+      if (fixed.specs?.length && !(product.specs || []).length) set.specs = fixed.specs;
+      if (fixed.inTheBox?.length && !(product.inTheBox || []).length) set.inTheBox = fixed.inTheBox;
+      if (fixed.description !== product.description) set.description = fixed.description;
+      if (!Object.keys(set).length) continue;
       candidates += 1;
       if (dryRun) continue;
-      batch.push({ updateOne: { filter: { _id: product._id }, update: { $set: { longDescriptionDoc: doc, specs, inTheBox } } } });
+      batch.push({ updateOne: { filter: { _id: product._id }, update: { $set: set } } });
       if (batch.length >= 200) await flush();
     }
     await flush();
