@@ -64,3 +64,15 @@ test("short descriptions lose their backslash-n text", () => {
   assert.equal(cleanShortDescription(String.raw`\n \n Compact laptop \n AI performance \n \n`), "Compact laptop\nAI performance");
   assert.equal(cleanShortDescription("Already fine"), null);
 });
+
+test("autoFillContent sorts plain text on save but never overwrites written sections", () => {
+  const { autoFillContent } = require("../utils/legacyDescription");
+  const fresh = autoFillContent({ longDescription: first, longDescriptionDoc: null, specs: [], inTheBox: [] });
+  assert.ok(fresh.longDescriptionDoc);
+  const created = autoFillContent({ longDescription: second }, { isCreate: true });
+  assert.deepEqual(created.inTheBox, ["SAMSUNG A17"]);
+  const written = autoFillContent({ longDescription: first, longDescriptionDoc: null, specs: [{ label: "A", value: "B" }], inTheBox: [] });
+  assert.equal(written.longDescriptionDoc, null);
+  const partial = autoFillContent({ longDescription: first });
+  assert.equal(partial.longDescriptionDoc, undefined);
+});
