@@ -14,6 +14,13 @@ const PURPOSES = [
   { value: "fitness", label: "Fitness" },
 ];
 
+const PRICE_RANGES = [
+  { label: "Under 5,000", min: "", max: "5000" },
+  { label: "5,000 – 20,000", min: "5000", max: "20000" },
+  { label: "20,000 – 50,000", min: "20000", max: "50000" },
+  { label: "Over 50,000", min: "50000", max: "" },
+];
+
 const SORT_OPTIONS = [
   { value: "",          label: "Relevance" },
   { value: "price-asc", label: "Price: Low → High" },
@@ -49,6 +56,10 @@ export default function SearchPage() {
   const [activePurpose, setActivePurpose] = useState(searchParams.get("purpose") || "");
   const [sort, setSort] = useState(searchParams.get("sort") || "");
   const [activeFloor, setActiveFloor] = useState(searchParams.get("floor") || "");
+  const [minPrice, setMinPrice] = useState(searchParams.get("min") || "");
+  const [maxPrice, setMaxPrice] = useState(searchParams.get("max") || "");
+  const [minDraft, setMinDraft] = useState(searchParams.get("min") || "");
+  const [maxDraft, setMaxDraft] = useState(searchParams.get("max") || "");
   const [floors, setFloors] = useState([]);
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -69,6 +80,10 @@ export default function SearchPage() {
     setActivePurpose(searchParams.get("purpose") || "");
     setSort(searchParams.get("sort") || "");
     setActiveFloor(searchParams.get("floor") || "");
+    setMinPrice(searchParams.get("min") || "");
+    setMaxPrice(searchParams.get("max") || "");
+    setMinDraft(searchParams.get("min") || "");
+    setMaxDraft(searchParams.get("max") || "");
   }, [searchParams]);
 
   useEffect(() => {
@@ -78,7 +93,7 @@ export default function SearchPage() {
   }, []);
 
   // Fetch products when filters change
-  const fetchProducts = useCallback((q, badge, purpose, sortVal, flashSale, floor, pageNum = 1) => {
+  const fetchProducts = useCallback((q, badge, purpose, sortVal, flashSale, floor, price, pageNum = 1) => {
     const requestId = pageNum === 1 ? ++requestSequence.current : requestSequence.current;
     if (pageNum === 1) {
       setLoading(true);
@@ -96,6 +111,8 @@ export default function SearchPage() {
     else if (badge) params.badge = badge;
     if (purpose) params.purpose = purpose;
     if (floor) params.floor = floor;
+    if (price?.min) params.minPrice = price.min;
+    if (price?.max) params.maxPrice = price.max;
     if (sortVal === "price-asc") { params.sort = "price"; params.order = "asc"; }
     if (sortVal === "price-desc") { params.sort = "price"; params.order = "desc"; }
     if (sortVal === "newest") { params.sort = "createdAt"; params.order = "desc"; }
@@ -123,7 +140,7 @@ export default function SearchPage() {
 
   function loadMore() {
     if (loadingMore || page >= totalPages) return;
-    fetchProducts(query, activeBadge, activePurpose, sort, activeFlashSale, activeFloor, page + 1);
+    fetchProducts(query, activeBadge, activePurpose, sort, activeFlashSale, activeFloor, { min: minPrice, max: maxPrice }, page + 1);
   }
 
   // Debounced search on query change
@@ -131,7 +148,7 @@ export default function SearchPage() {
     clearTimeout(timerRef.current);
     requestSequence.current += 1;
     timerRef.current = setTimeout(() => {
-      fetchProducts(query, activeBadge, activePurpose, sort, activeFlashSale, activeFloor);
+      fetchProducts(query, activeBadge, activePurpose, sort, activeFlashSale, activeFloor, { min: minPrice, max: maxPrice });
       // Update URL
       const p = {};
       if (query) p.q = query;
@@ -140,10 +157,12 @@ export default function SearchPage() {
       if (activePurpose) p.purpose = activePurpose;
       if (sort) p.sort = sort;
       if (activeFloor) p.floor = activeFloor;
+      if (minPrice) p.min = minPrice;
+      if (maxPrice) p.max = maxPrice;
       setSearchParams(p, { replace: true });
     }, 300);
     return () => clearTimeout(timerRef.current);
-  }, [query, activeBadge, activePurpose, sort, activeFlashSale, activeFloor, fetchProducts, setSearchParams]);
+  }, [query, activeBadge, activePurpose, sort, activeFlashSale, activeFloor, minPrice, maxPrice, fetchProducts, setSearchParams]);
 
   function toggleBadge(val) {
     setActiveBadge((prev) => (prev === val ? "" : val));
@@ -159,7 +178,16 @@ export default function SearchPage() {
     setActivePurpose((prev) => (prev === val ? "" : val));
   }
 
+  function applyPrice(nextMin = minDraft, nextMax = maxDraft) {
+    const clean = (v) => String(v).replace(/[^\d]/g, "").slice(0, 9);
+    let lo = clean(nextMin);
+    let hi = clean(nextMax);
+    if (lo && hi && Number(lo) > Number(hi)) [lo, hi] = [hi, lo];
+    setMinPrice(lo); setMaxPrice(hi); setMinDraft(lo); setMaxDraft(hi);
+  }
+
   function clearAll() {
+    setMinPrice(""); setMaxPrice(""); setMinDraft(""); setMaxDraft("");
     setActiveFloor("");
     setQuery("");
     setActiveBadge("");
@@ -168,7 +196,7 @@ export default function SearchPage() {
     setSort("");
   }
 
-  const hasFilters = query || activeBadge || activeFlashSale || activePurpose || sort || activeFloor;
+  const hasFilters = query || activeBadge || activeFlashSale || activePurpose || sort || activeFloor || minPrice || maxPrice;
   const pageTitle = query
     ? `Results for "${query}"`
     : activeFlashSale
@@ -220,6 +248,20 @@ export default function SearchPage() {
               ))}
             </div>
           </div>
+          <div>
+            <p className="font-mono-tag text-[9px] uppercase text-cream/30 tracking-widest mb-2">Price (KSh)</p>
+            <div className="flex gap-2 overflow-x-auto md:flex-wrap md:overflow-visible pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              {PRICE_RANGES.map((r) => (
+                <Pill key={r.label} label={r.label} active={minPrice === r.min && maxPrice === r.max} onClick={() => (minPrice === r.min && maxPrice === r.max ? applyPrice("", "") : applyPrice(r.min, r.max))} />
+              ))}
+            </div>
+            <form onSubmit={(e) => { e.preventDefault(); applyPrice(); }} className="mt-2 flex items-center gap-2">
+              <input aria-label="Lowest price" inputMode="numeric" value={minDraft} onChange={(e) => setMinDraft(e.target.value)} placeholder="Min" className="w-24 rounded-full border border-cream/10 bg-mall-800 px-3 py-1.5 text-sm text-cream placeholder-cream/30 outline-none focus:border-mall-accent" />
+              <span aria-hidden="true" className="text-cream/30">to</span>
+              <input aria-label="Highest price" inputMode="numeric" value={maxDraft} onChange={(e) => setMaxDraft(e.target.value)} placeholder="Max" className="w-24 rounded-full border border-cream/10 bg-mall-800 px-3 py-1.5 text-sm text-cream placeholder-cream/30 outline-none focus:border-mall-accent" />
+              <button type="submit" className="rounded-full bg-mall-accent px-4 py-1.5 text-sm font-semibold text-mall-900">Apply</button>
+            </form>
+          </div>
           <div className="flex items-center justify-between gap-3 border-b border-cream/10 pb-3">
             <label className="flex items-center gap-2 text-xs text-cream/55">
               <ArrowUpDown size={13} aria-hidden="true" />
@@ -250,7 +292,7 @@ export default function SearchPage() {
         {loadError && !loading && (
           <div role="alert" className="py-16 text-center">
             <p className="text-cream/70 text-sm mb-4">{loadError}</p>
-            <button onClick={() => fetchProducts(query, activeBadge, activePurpose, sort, activeFlashSale, activeFloor)} className="rounded-full bg-mall-accent px-5 py-2.5 text-sm font-semibold text-mall-900">Retry search</button>
+            <button onClick={() => fetchProducts(query, activeBadge, activePurpose, sort, activeFlashSale, activeFloor, { min: minPrice, max: maxPrice })} className="rounded-full bg-mall-accent px-5 py-2.5 text-sm font-semibold text-mall-900">Retry search</button>
           </div>
         )}
 

@@ -322,6 +322,19 @@ router.get("/", async (req, res, next) => {
     if (purpose) filter.purposeTags = purpose;
     if (badge) filter.$and.push({ $or: [{ badge }, { badges: badge }] });
     if (flashSale === "true") filter.isFlashSale = true;
+    // Price range in KSh; a product matches if its own price or any option's price is inside it.
+    const priceNumber = (value) => {
+      const n = Number(queryText(value, 12));
+      return Number.isFinite(n) && n >= 0 && n <= 1e9 ? n : null;
+    };
+    const minPrice = priceNumber(req.query.minPrice);
+    const maxPrice = priceNumber(req.query.maxPrice);
+    if (minPrice !== null || maxPrice !== null) {
+      const range = {};
+      if (minPrice !== null) range.$gte = minPrice;
+      if (maxPrice !== null) range.$lte = maxPrice;
+      filter.$and.push({ $or: [{ price: range }, { "variants.price": range }] });
+    }
     if (search) filter.$text = { $search: search };
     // Exact (case-insensitive) match, not a substring search — brand/category
     // pages want "Nike" to mean Nike, not everything containing "nike".
