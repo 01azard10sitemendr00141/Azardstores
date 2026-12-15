@@ -1,8 +1,9 @@
 import { useEffect, useState, useRef, useCallback } from "react";
 import { useSearchParams, Link } from "react-router-dom";
-import { Search, X, SlidersHorizontal, ArrowUpDown, ShoppingBasket } from "lucide-react";
+import { X, ArrowUpDown, ShoppingBasket } from "lucide-react";
 import api from "../api/client";
 import StripProductCard from "../components/StripProductCard";
+import Breadcrumbs from "../components/Breadcrumbs";
 import { useBadges } from "../context/BadgesContext";
 
 const PURPOSES = [
@@ -47,6 +48,8 @@ export default function SearchPage() {
   const [activeFlashSale, setActiveFlashSale] = useState(searchParams.get("flashSale") === "true");
   const [activePurpose, setActivePurpose] = useState(searchParams.get("purpose") || "");
   const [sort, setSort] = useState(searchParams.get("sort") || "");
+  const [activeFloor, setActiveFloor] = useState(searchParams.get("floor") || "");
+  const [floors, setFloors] = useState([]);
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
@@ -55,8 +58,6 @@ export default function SearchPage() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [loadMoreError, setLoadMoreError] = useState("");
-  const [showSort, setShowSort] = useState(false);
-  const searchRef = useRef(null);
   const timerRef = useRef(null);
   const requestSequence = useRef(0);
 
@@ -67,10 +68,17 @@ export default function SearchPage() {
     setActiveFlashSale(searchParams.get("flashSale") === "true");
     setActivePurpose(searchParams.get("purpose") || "");
     setSort(searchParams.get("sort") || "");
+    setActiveFloor(searchParams.get("floor") || "");
   }, [searchParams]);
 
+  useEffect(() => {
+    let active = true;
+    api.get("/floors").then((res) => { if (active && Array.isArray(res.data)) setFloors(res.data); }).catch(() => {});
+    return () => { active = false; };
+  }, []);
+
   // Fetch products when filters change
-  const fetchProducts = useCallback((q, badge, purpose, sortVal, flashSale, pageNum = 1) => {
+  const fetchProducts = useCallback((q, badge, purpose, sortVal, flashSale, floor, pageNum = 1) => {
     const requestId = pageNum === 1 ? ++requestSequence.current : requestSequence.current;
     if (pageNum === 1) {
       setLoading(true);
@@ -87,6 +95,7 @@ export default function SearchPage() {
     if (flashSale) params.flashSale = true;
     else if (badge) params.badge = badge;
     if (purpose) params.purpose = purpose;
+    if (floor) params.floor = floor;
     if (sortVal === "price-asc") { params.sort = "price"; params.order = "asc"; }
     if (sortVal === "price-desc") { params.sort = "price"; params.order = "desc"; }
     if (sortVal === "newest") { params.sort = "createdAt"; params.order = "desc"; }
@@ -114,7 +123,7 @@ export default function SearchPage() {
 
   function loadMore() {
     if (loadingMore || page >= totalPages) return;
-    fetchProducts(query, activeBadge, activePurpose, sort, activeFlashSale, page + 1);
+    fetchProducts(query, activeBadge, activePurpose, sort, activeFlashSale, activeFloor, page + 1);
   }
 
   // Debounced search on query change
@@ -122,7 +131,7 @@ export default function SearchPage() {
     clearTimeout(timerRef.current);
     requestSequence.current += 1;
     timerRef.current = setTimeout(() => {
-      fetchProducts(query, activeBadge, activePurpose, sort, activeFlashSale);
+      fetchProducts(query, activeBadge, activePurpose, sort, activeFlashSale, activeFloor);
       // Update URL
       const p = {};
       if (query) p.q = query;
@@ -130,10 +139,11 @@ export default function SearchPage() {
       else if (activeBadge) p.badge = activeBadge;
       if (activePurpose) p.purpose = activePurpose;
       if (sort) p.sort = sort;
+      if (activeFloor) p.floor = activeFloor;
       setSearchParams(p, { replace: true });
     }, 300);
     return () => clearTimeout(timerRef.current);
-  }, [query, activeBadge, activePurpose, sort, activeFlashSale, fetchProducts, setSearchParams]);
+  }, [query, activeBadge, activePurpose, sort, activeFlashSale, activeFloor, fetchProducts, setSearchParams]);
 
   function toggleBadge(val) {
     setActiveBadge((prev) => (prev === val ? "" : val));
@@ -150,6 +160,7 @@ export default function SearchPage() {
   }
 
   function clearAll() {
+    setActiveFloor("");
     setQuery("");
     setActiveBadge("");
     setActiveFlashSale(false);
@@ -157,7 +168,7 @@ export default function SearchPage() {
     setSort("");
   }
 
-  const hasFilters = query || activeBadge || activeFlashSale || activePurpose || sort;
+  const hasFilters = query || activeBadge || activeFlashSale || activePurpose || sort || activeFloor;
   const pageTitle = query
     ? `Results for "${query}"`
     : activeFlashSale
@@ -171,110 +182,63 @@ export default function SearchPage() {
   return (
     <div className="min-h-screen bg-mall-900">
 
-      {/* ── Search hero ────────────────────────────────────────────── */}
-      <div className="bg-mall-900 border-b border-cream/5 px-4 sm:px-6 pt-8 pb-6">
-        <div className="max-w-3xl mx-auto">
-          <p className="font-mono-tag text-[10px] uppercase text-mall-orange tracking-widest mb-2 text-center">
-            Search
-          </p>
-          <h1 className="font-display text-2xl sm:text-3xl text-cream text-center mb-5">
-            {pageTitle}
-          </h1>
+      <Breadcrumbs crumbs={[{ label: "Mall", to: "/directory" }, { label: query ? `Search: ${query}` : "Search" }]} />
 
-          {/* Search input */}
-          <div
-            className="flex items-center gap-3 bg-mall-800 rounded-full px-4 sm:px-5 py-3 sm:py-3.5 outline-none focus-within:ring-2 focus-within:ring-mall-accent transition cursor-text mb-5"
-            onClick={() => searchRef.current?.focus()}
-          >
-            <Search size={16} className="text-cream/40 shrink-0" />
-            <input
-              ref={searchRef}
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search products, brands..."
-              className="flex-1 bg-transparent text-cream placeholder-cream/30 text-sm outline-none border-none focus:outline-none focus:ring-0"
-              autoComplete="off"
-              autoFocus
-            />
-            {query && (
-              <button onClick={() => setQuery("")} className="text-cream/40 hover:text-cream transition shrink-0">
-                <X size={14} />
-              </button>
-            )}
-          </div>
+      {/* ── Title and filters (the search bar itself lives in the header) ── */}
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-6 sm:pt-8">
+        <p className="font-mono-tag text-[10px] uppercase text-mall-accent tracking-widest mb-1">Search</p>
+        <h1 className="font-display text-2xl sm:text-4xl text-cream leading-tight">{pageTitle}</h1>
+        {!loading && !loadError ? (
+          <p className="mt-1 text-sm text-cream/50">{totalResults === 0 ? "No results" : `${totalResults} product${totalResults !== 1 ? "s" : ""} found`}</p>
+        ) : null}
 
-          {/* Badge filters */}
-          <div className="mb-3">
+        <div className="mt-5 space-y-4">
+          {floors.length > 0 ? (
+            <div>
+              <p className="font-mono-tag text-[9px] uppercase text-cream/30 tracking-widest mb-2">Floor</p>
+              <div className="flex gap-2 overflow-x-auto md:flex-wrap md:overflow-visible pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                {floors.map((f) => (
+                  <Pill key={f._id} label={`Floor ${f.floorNumber}`} active={activeFloor === f.slug} onClick={() => setActiveFloor((prev) => (prev === f.slug ? "" : f.slug))} />
+                ))}
+              </div>
+            </div>
+          ) : null}
+          <div>
             <p className="font-mono-tag text-[9px] uppercase text-cream/30 tracking-widest mb-2">Deals</p>
-            <div className="flex gap-2 overflow-x-auto pb-1" style={{ scrollbarWidth: "none" }}>
+            <div className="flex gap-2 overflow-x-auto md:flex-wrap md:overflow-visible pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               <Pill label="Flash Sale" active={activeFlashSale} onClick={toggleFlashSale} />
               {badges.map((b) => (
                 <Pill key={b._id} label={b.chipLabel} active={activeBadge === b.slug} onClick={() => toggleBadge(b.slug)} />
               ))}
             </div>
           </div>
-
-          {/* Purpose filters */}
-          <div className="mb-4">
+          <div>
             <p className="font-mono-tag text-[9px] uppercase text-cream/30 tracking-widest mb-2">Purpose</p>
-            <div className="flex gap-2 overflow-x-auto pb-1" style={{ scrollbarWidth: "none" }}>
+            <div className="flex gap-2 overflow-x-auto md:flex-wrap md:overflow-visible pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               {PURPOSES.map((p) => (
                 <Pill key={p.value} label={p.label} active={activePurpose === p.value} onClick={() => togglePurpose(p.value)} />
               ))}
             </div>
           </div>
-
-          {/* Sort + clear row */}
-          <div className="flex items-center justify-between gap-3">
-            {/* Sort */}
-            <div className="relative">
-              <button
-                onClick={() => setShowSort((s) => !s)}
-                className="flex items-center gap-2 text-xs text-cream/50 hover:text-cream transition"
-              >
-                <ArrowUpDown size={13} />
-                {SORT_OPTIONS.find((s) => s.value === sort)?.label || "Sort"}
+          <div className="flex items-center justify-between gap-3 border-b border-cream/10 pb-3">
+            <label className="flex items-center gap-2 text-xs text-cream/55">
+              <ArrowUpDown size={13} aria-hidden="true" />
+              Sort
+              <select value={sort} onChange={(e) => setSort(e.target.value)} className="rounded-full border border-cream/10 bg-mall-800 px-3 py-1.5 text-sm text-cream">
+                {SORT_OPTIONS.map((opt) => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
+              </select>
+            </label>
+            {hasFilters ? (
+              <button type="button" onClick={clearAll} className="flex items-center gap-1.5 text-xs text-cream/50 hover:text-mall-accent transition">
+                <X size={11} aria-hidden="true" /> Clear all
               </button>
-              {showSort && (
-                <div className="absolute top-full left-0 mt-2 bg-mall-800 border border-cream/10 rounded-xl overflow-hidden z-20 min-w-[180px] shadow-xl">
-                  {SORT_OPTIONS.map((opt) => (
-                    <button
-                      key={opt.value}
-                      onClick={() => { setSort(opt.value); setShowSort(false); }}
-                      className={`w-full text-left px-4 py-2.5 text-xs transition ${
-                        sort === opt.value ? "text-mall-accent bg-mall-accent/10" : "text-cream/60 hover:text-cream hover:bg-mall-700"
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            {/* Clear all */}
-            {hasFilters && (
-              <button
-                onClick={clearAll}
-                className="flex items-center gap-1.5 text-xs text-cream/40 hover:text-mall-accent transition"
-              >
-                <X size={11} /> Clear all
-              </button>
-            )}
+            ) : null}
           </div>
         </div>
       </div>
 
       {/* ── Results ────────────────────────────────────────────────── */}
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8">
-
-        {/* Result count */}
-        {!loading && !loadError && (
-          <p className="font-mono-tag text-[10px] uppercase text-cream/30 tracking-widest mb-5">
-            {totalResults === 0 ? "No results" : `${totalResults} product${totalResults !== 1 ? "s" : ""} found`}
-          </p>
-        )}
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6">
 
         {/* Loading */}
         {loading && (
@@ -286,7 +250,7 @@ export default function SearchPage() {
         {loadError && !loading && (
           <div role="alert" className="py-16 text-center">
             <p className="text-cream/70 text-sm mb-4">{loadError}</p>
-            <button onClick={() => fetchProducts(query, activeBadge, activePurpose, sort, activeFlashSale)} className="rounded-full bg-mall-accent px-5 py-2.5 text-sm font-semibold text-mall-900">Retry search</button>
+            <button onClick={() => fetchProducts(query, activeBadge, activePurpose, sort, activeFlashSale, activeFloor)} className="rounded-full bg-mall-accent px-5 py-2.5 text-sm font-semibold text-mall-900">Retry search</button>
           </div>
         )}
 
@@ -314,9 +278,9 @@ export default function SearchPage() {
         {/* Product grid */}
         {!loading && !loadError && products.length > 0 && (
           <>
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-4">
+            <div className="grid grid-cols-3 gap-2 md:grid-cols-4 md:gap-3 lg:grid-cols-5 lg:gap-4">
               {products.map((p) => (
-                <StripProductCard key={p._id} product={p} />
+                <StripProductCard key={p._id} product={p} fluid />
               ))}
             </div>
             {page < totalPages && (
