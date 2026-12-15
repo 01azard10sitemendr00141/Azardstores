@@ -254,6 +254,12 @@ export default function Product() {
   const remainingStock = Math.max(0, stockCount - cartQuantity);
   const cartStockLimitReached = !needsVariantSelection && stockCount > 0 && remainingStock === 0;
 
+  // Imported descriptions sometimes hold the text "\n" instead of line breaks; show them as separate lines.
+  const shortLines = String(product.description || "")
+    .replace(/\\r\\n|\\n|\\r|\\t/g, "\n")
+    .split(/\r?\n/)
+    .map((line) => line.replace(/\s+/g, " ").trim())
+    .filter(Boolean);
   const hasDiscount = effectiveCompareAtPrice && effectiveCompareAtPrice > effectivePrice;
   const discountPct = hasDiscount ? Math.round((1 - effectivePrice / effectiveCompareAtPrice) * 100) : null;
   const isLowStock = stockCount > 0 && remainingStock > 0 && remainingStock <= 5;
@@ -428,10 +434,15 @@ export default function Product() {
             </div>
 
             {/* Short description */}
-            {product.description && (
-              <p className="text-cream/60 text-sm sm:text-base leading-relaxed mb-5">
-                {product.description}
-              </p>
+            {shortLines.length === 1 && (
+              <p className="text-cream/60 text-sm sm:text-base leading-relaxed mb-5">{shortLines[0]}</p>
+            )}
+            {shortLines.length > 1 && (
+              <ul className="mb-5 space-y-2 text-cream/70 text-sm sm:text-base leading-relaxed">
+                {shortLines.map((line, i) => (
+                  <li key={i} className="flex items-start gap-2.5"><span aria-hidden="true" className="mt-2.5 h-1.5 w-1.5 shrink-0 rounded-full bg-mall-accent" />{line}</li>
+                ))}
+              </ul>
             )}
 
             {product.highlights?.length > 0 && (
@@ -583,7 +594,7 @@ export default function Product() {
                 <h2 id="about-product-heading" className="font-display text-xl text-cream mb-3">About this product</h2>
                 {product.longDescriptionDoc
                   ? <RichContent doc={product.longDescriptionDoc} />
-                  : <p className="whitespace-pre-line text-sm leading-relaxed text-cream/70 md:text-base">{product.longDescription}</p>}
+                  : <p className="whitespace-pre-line text-sm leading-relaxed text-cream/70 md:text-base">{String(product.longDescription).replace(/\\r\\n|\\n|\\r|\\t/g, "\n").replace(/\n\s*\n+/g, "\n").trim()}</p>}
               </section>
             )}
             {product.specs?.length > 0 && (
