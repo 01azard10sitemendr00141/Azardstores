@@ -32,3 +32,9 @@ test("popular-search terms are tidy", () => {
   assert.equal(normalizeTerm("12345"), "");
   assert.deepEqual(searchWords("a b c d e f g h"), ["a", "b", "c", "d", "e", "f"]);
 });
+
+test("a typed backslash-n in a description is a line break, not part of the word", () => {
+  const doc = { name: "Lenovo x13", description: "Business use\\nLaptop with 16GB RAM" };
+  assert.ok(matches(buildSearchClauses("lap"), doc));
+  assert.ok(!matches(buildSearchClauses("top"), doc));
+});
