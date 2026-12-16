@@ -16,7 +16,7 @@ function searchWords(search) {
 
 function buildSearchClauses(search) {
   return searchWords(search).map((word) => {
-    const pattern = new RegExp(`(^|[^\\p{L}\\p{N}])${escapeRegex(word)}`, "iu");
+    const pattern = new RegExp(`(^|[^\\p{L}\\p{N}]|\\\\n)${escapeRegex(word)}`, "iu");
     return { $or: ["name", "brand", "category", "subcategory", "sku", "description"].map((field) => ({ [field]: pattern })) };
   });
 }
