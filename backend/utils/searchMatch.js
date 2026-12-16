@@ -1,5 +1,5 @@
 // Matching for the shop search: each typed word must start a word in the product name, brand,
-// category, subcategory or SKU, so "lap" finds "Lenovo Laptop" and "sam a17" finds "Samsung A17".
+// category, subcategory, SKU or short description, so "lap" finds "Lenovo Laptop" and "sam a17" finds "Samsung A17".
 const MAX_WORDS = 6;
 const MAX_WORD_LENGTH = 30;
 const escapeRegex = (value) => String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -17,7 +17,7 @@ function searchWords(search) {
 function buildSearchClauses(search) {
   return searchWords(search).map((word) => {
     const pattern = new RegExp(`(^|[^\\p{L}\\p{N}])${escapeRegex(word)}`, "iu");
-    return { $or: ["name", "brand", "category", "subcategory", "sku"].map((field) => ({ [field]: pattern })) };
+    return { $or: ["name", "brand", "category", "subcategory", "sku", "description"].map((field) => ({ [field]: pattern })) };
   });
 }
 

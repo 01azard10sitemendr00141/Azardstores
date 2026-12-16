@@ -15,6 +15,12 @@ test("part of a word finds the product", () => {
   assert.ok(!matches(buildSearchClauses("lap phone"), doc));
 });
 
+test("the short description counts too", () => {
+  const doc = { name: "Lenovo x13 core i5", brand: "Lenovo", description: "Compact, lightweight 13.3 business laptop" };
+  assert.ok(matches(buildSearchClauses("lap"), doc));
+  assert.ok(matches(buildSearchClauses("lenovo laptop"), doc));
+});
+
 test("special characters are treated as plain text", () => {
   assert.doesNotThrow(() => buildSearchClauses("(((.*+?"));
   assert.equal(buildSearchClauses("   ").length, 0);
