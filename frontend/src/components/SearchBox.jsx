@@ -27,7 +27,7 @@ function writeRecent(list) {
 // and product suggestions flow underneath as you type.
 export default function SearchBox({ className = "", compact = false }) {
   const navigate = useNavigate();
-  const { pathname } = useLocation();
+  const { pathname, search: urlSearch } = useLocation();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [results, setResults] = useState([]);
@@ -50,7 +50,7 @@ export default function SearchBox({ className = "", compact = false }) {
   }, []);
 
   // Close whenever the page changes, and on Escape.
-  useEffect(() => { close(); }, [pathname, close]);
+  useEffect(() => { close(); }, [pathname, urlSearch, close]);
   useEffect(() => {
     if (!open) return undefined;
     function onKey(event) { if (event.key === "Escape") close(); }
@@ -105,6 +105,7 @@ export default function SearchBox({ className = "", compact = false }) {
     if (!clean) return;
     remember(clean);
     navigate(`/search?q=${encodeURIComponent(clean)}`);
+    close();
   }
 
   function clearRecent() {
