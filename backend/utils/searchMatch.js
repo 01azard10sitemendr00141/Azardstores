@@ -1,7 +1,10 @@
-// Matching for the shop search: each typed word must start a word in the product name, brand,
-// category, subcategory, SKU or short description, so "lap" finds "Lenovo Laptop" and "sam a17" finds "Samsung A17".
+// Matching for the shop search. Every typed word has to be found somewhere in the product (name, brand,
+// category, subcategory, SKU, short and long description, highlights), so "lap" finds "Lenovo Laptop",
+// "sam a17" finds "Samsung A17", and a long description that mentions "laptop" counts too.
+// Words of 3+ letters match anywhere inside a word; 1-2 letter words must start a word (so "tv" does not hit "button").
 const MAX_WORDS = 6;
 const MAX_WORD_LENGTH = 30;
+const FIELDS = ["name", "brand", "category", "subcategory", "sku", "description", "longDescription", "highlights"];
 const escapeRegex = (value) => String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 function searchWords(search) {
@@ -14,11 +17,35 @@ function searchWords(search) {
     .map((word) => word.slice(0, MAX_WORD_LENGTH));
 }
 
+function wordPattern(word) {
+  const body = escapeRegex(word);
+  // A typed backslash-n (two characters) in old descriptions counts as a line break.
+  return word.length >= 3 ? new RegExp(body, "iu") : new RegExp(`(^|[^\\p{L}\\p{N}]|\\\\n)${body}`, "iu");
+}
+
 function buildSearchClauses(search) {
   return searchWords(search).map((word) => {
-    const pattern = new RegExp(`(^|[^\\p{L}\\p{N}]|\\\\n)${escapeRegex(word)}`, "iu");
-    return { $or: ["name", "brand", "category", "subcategory", "sku", "description"].map((field) => ({ [field]: pattern })) };
+    const pattern = wordPattern(word);
+    return { $or: FIELDS.map((field) => ({ [field]: pattern })) };
   });
+}
+
+// Higher is a better match: the name first, then brand/category/SKU, then descriptions.
+function scoreProduct(product, search) {
+  const words = searchWords(search);
+  if (!words.length) return 0;
+  const name = String(product.name || "").toLowerCase();
+  const tags = [product.brand, product.category, product.subcategory, product.sku].map((v) => String(v || "").toLowerCase());
+  const phrase = words.join(" ");
+  let score = name === phrase ? 200 : name.startsWith(phrase) ? 120 : name.includes(phrase) ? 80 : 0;
+  for (const word of words) {
+    const startsWord = new RegExp(`(^|[^\\p{L}\\p{N}])${escapeRegex(word)}`, "u");
+    if (startsWord.test(name)) score += 30;
+    else if (name.includes(word)) score += 18;
+    else if (tags.some((tag) => tag.includes(word))) score += 12;
+    else score += 4;
+  }
+  return score;
 }
 
 // A short, tidy version of a search worth counting as "popular", or "" if it should not be counted.
@@ -29,4 +56,4 @@ function normalizeTerm(search) {
   return term;
 }
 
-module.exports = { searchWords, buildSearchClauses, normalizeTerm };
+module.exports = { searchWords, buildSearchClauses, scoreProduct, normalizeTerm, SEARCH_FIELDS: FIELDS };

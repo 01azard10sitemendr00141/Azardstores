@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { buildSearchClauses, normalizeTerm, searchWords } = require("../utils/searchMatch");
+const { buildSearchClauses, normalizeTerm, searchWords, scoreProduct } = require("../utils/searchMatch");
 
 const matches = (clauses, doc) => clauses.every((clause) => clause.$or.some((c) => {
   const [field, pattern] = Object.entries(c)[0];
@@ -11,7 +11,8 @@ test("part of a word finds the product", () => {
   const doc = { name: "Lenovo ThinkPad Laptop", brand: "Lenovo", category: "Computers" };
   assert.ok(matches(buildSearchClauses("lap"), doc));
   assert.ok(matches(buildSearchClauses("LENO thinkp"), doc));
-  assert.ok(!matches(buildSearchClauses("top"), doc)); // must start a word, not sit inside one
+  assert.ok(matches(buildSearchClauses("top"), doc)); // 3+ letters match inside a word too
+  assert.ok(!matches(buildSearchClauses("tv"), { name: "Power button" })); // 1-2 letter words must start a word
   assert.ok(!matches(buildSearchClauses("lap phone"), doc));
 });
 
@@ -36,5 +37,17 @@ test("popular-search terms are tidy", () => {
 test("a typed backslash-n in a description is a line break, not part of the word", () => {
   const doc = { name: "Lenovo x13", description: "Business use\\nLaptop with 16GB RAM" };
   assert.ok(matches(buildSearchClauses("lap"), doc));
-  assert.ok(!matches(buildSearchClauses("top"), doc));
+  assert.ok(matches(buildSearchClauses("tv"), { name: "Smart TV", description: "x" }));
+});
+
+test("the long description and highlights count", () => {
+  assert.ok(matches(buildSearchClauses("laptop"), { name: "Lenovo x13", longDescription: "A thin laptop for work" }));
+  assert.ok(matches(buildSearchClauses("backlit"), { name: "Lenovo x13", highlights: ["Backlit keyboard"] }));
+});
+
+test("name matches rank above description matches", () => {
+  const byName = scoreProduct({ name: "Dell Laptop 15" }, "lap");
+  const byDescription = scoreProduct({ name: "Laptop bag", description: "" }, "lap");
+  const onlyDescription = scoreProduct({ name: "Lenovo x13", description: "business laptop" }, "lap");
+  assert.ok(byName > onlyDescription && byDescription > onlyDescription);
 });

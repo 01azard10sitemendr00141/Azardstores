@@ -1,6 +1,6 @@
 const express = require("express");
 const { applyContentFields } = require("../utils/productContent");
-const { buildSearchClauses, normalizeTerm } = require("../utils/searchMatch");
+const { buildSearchClauses, scoreProduct, normalizeTerm, searchWords, SEARCH_FIELDS } = require("../utils/searchMatch");
 const SearchTerm = require("../models/SearchTerm");
 const { withFormattedContent, formatLegacyDescription, autoFillContent } = require("../utils/legacyDescription");
 const multer = require("multer");
@@ -355,15 +355,24 @@ router.get("/", async (req, res, next) => {
     const sortDirection = order === "asc" ? 1 : -1;
     const sortObj = { [sortField]: sortDirection };
 
+    // A search with no chosen sort is ordered by best match (name first), newest first within a tie.
+    const byRelevance = Boolean(search) && !ALLOWED_SORT_FIELDS.includes(sort);
     const productsQuery = Product.find(filter)
       .select(PUBLIC_PRODUCT_INVENTORY_SELECTION)
       .populate({ path: "shop", select: "name shopNumber slug floor", populate: { path: "floor", select: "name floorNumber slug" } })
-      .skip(skip)
-      .limit(pageSize)
       .sort(sortObj);
-    const [products, total] = includeTotal
+    if (byRelevance) productsQuery.limit(300);
+    else productsQuery.skip(skip).limit(pageSize);
+    const [foundProducts, total] = includeTotal
       ? await Promise.all([productsQuery, Product.countDocuments(filter)])
       : [await productsQuery, null];
+    const products = byRelevance
+      ? foundProducts
+          .map((product, index) => ({ product, index, score: scoreProduct(product, search) }))
+          .sort((a, b) => b.score - a.score || a.index - b.index)
+          .slice(skip, skip + pageSize)
+          .map((entry) => entry.product)
+      : foundProducts;
 
     // Count what shoppers search for (only from the results page, only when something was found).
     const recordedTerm = search && pageNumber === 1 && total > 0 && queryText(req.query.record, 5) === "true" ? normalizeTerm(search) : "";
@@ -374,6 +383,47 @@ router.get("/", async (req, res, next) => {
     res.json({
       products: products.map((product) => serializeAvailableInventory(product, activeInventoryShopIds)),
       ...(includeTotal ? { total, page: pageNumber, pages: Math.ceil(total / pageSize) } : {}),
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// GET /api/products/search-check?q=lap - public, counts only. Says why a search finds what it finds,
+// so a missing product can be traced (draft? inactive? shop off? wording?) without guessing.
+router.get("/search-check", async (req, res, next) => {
+  try {
+    const q = queryText(req.query.q, 60);
+    const words = searchWords(q);
+    const clauses = buildSearchClauses(q);
+    const activeShopIds = await getActiveShopIds();
+    const publicBase = {
+      isActive: true,
+      $or: [{ status: "published" }, { status: { $exists: false } }],
+      $and: [{ $or: [{ shop: { $in: activeShopIds } }, { "inventoryLocations.shop": { $in: activeShopIds } }] }],
+    };
+    const [allProducts, activeProducts, visibleProducts, matchAnywhere, matchVisible, sample] = await Promise.all([
+      Product.countDocuments({}),
+      Product.countDocuments({ isActive: true }),
+      Product.countDocuments(publicBase),
+      clauses.length ? Product.countDocuments({ $and: clauses }) : 0,
+      clauses.length ? Product.countDocuments({ ...publicBase, $and: [...publicBase.$and, ...clauses] }) : 0,
+      clauses.length ? Product.find({ ...publicBase, $and: [...publicBase.$and, ...clauses] }).select("name").limit(5).lean() : [],
+    ]);
+    const perField = {};
+    if (words.length === 1) {
+      await Promise.all(SEARCH_FIELDS.map(async (field) => {
+        perField[field] = await Product.countDocuments({ ...publicBase, $and: [...publicBase.$and, buildSearchClauses(q)[0].$or.find((c) => c[field])] });
+      }));
+    }
+    res.set("Cache-Control", "no-store");
+    res.json({
+      query: q,
+      words,
+      products: { all: allProducts, active: activeProducts, visibleToShoppers: visibleProducts },
+      matches: { anywhere: matchAnywhere, visibleToShoppers: matchVisible, hiddenFromShoppers: matchAnywhere - matchVisible },
+      foundInField: perField,
+      sample: sample.map((p) => p.name),
     });
   } catch (err) {
     next(err);
