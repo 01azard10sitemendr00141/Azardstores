@@ -326,7 +326,9 @@ router.get("/", async (req, res, next) => {
     if (flashSale === "true") filter.isFlashSale = true;
     // Price range in KSh; a product matches if its own price or any option's price is inside it.
     const priceNumber = (value) => {
-      const n = Number(queryText(value, 12));
+      const text = queryText(value, 12);
+      if (text === "") return null; // not given: Number("") is 0, which would hide every product
+      const n = Number(text);
       return Number.isFinite(n) && n >= 0 && n <= 1e9 ? n : null;
     };
     const minPrice = priceNumber(req.query.minPrice);
