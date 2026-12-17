@@ -4,6 +4,8 @@ import { Clock, Search, X } from "lucide-react";
 import api from "../api/client";
 import { getStartingPrice } from "../utils/productPricing";
 import { productImageUrl } from "../utils/productImageUrl";
+import correctPhrase from "../utils/correctPhrase";
+import useSearchWords from "../utils/useSearchWords";
 
 const RECENT_KEY = "azardstores_recent_searches";
 const MAX_RECENT = 6;
@@ -40,7 +42,9 @@ export default function SearchBox({ className = "", compact = false }) {
   const sequence = useRef(0);
 
   const term = query.trim();
+  const searchWordList = useSearchWords(open);
   const typing = term.length >= MIN_CHARS;
+  const suggestion = typing ? correctPhrase(term, searchWordList) : "";
 
   const close = useCallback(() => {
     setOpen(false);
@@ -243,6 +247,11 @@ export default function SearchBox({ className = "", compact = false }) {
             {!loading && !failed && results.length === 0 ? (
               <div className="px-1">
                 <p className="py-2 text-[15px]">No results for “{term}”</p>
+                {suggestion ? (
+                  <p className="pb-3 text-[15px] text-cream/70">Did you mean{" "}
+                    <button type="button" onClick={() => runSearch(suggestion)} className="text-mall-accent font-semibold">{suggestion}</button>?
+                  </p>
+                ) : null}
                 <Link to="/contact" className="inline-flex h-10 items-center rounded-full bg-mall-accent px-4 text-sm font-semibold text-mall-900">Request this item</Link>
               </div>
             ) : null}

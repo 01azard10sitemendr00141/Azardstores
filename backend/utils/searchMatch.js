@@ -56,4 +56,18 @@ function normalizeTerm(search) {
   return term;
 }
 
-module.exports = { searchWords, buildSearchClauses, scoreProduct, normalizeTerm, SEARCH_FIELDS: FIELDS };
+// The words shoppers can usefully search for (from names, brands, categories), most common first, for spelling help.
+function collectSearchWords(products, limit = 1500) {
+  const counts = new Map();
+  for (const product of products) {
+    const seen = new Set();
+    for (const text of [product.name, product.brand, product.category, product.subcategory]) {
+      for (const word of searchWords(text)) {
+        if (word.length >= 3 && /\p{L}{3}/u.test(word) && !seen.has(word)) { seen.add(word); counts.set(word, (counts.get(word) || 0) + 1); }
+      }
+    }
+  }
+  return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, limit).map(([word]) => word);
+}
+
+module.exports = { searchWords, buildSearchClauses, scoreProduct, normalizeTerm, collectSearchWords, SEARCH_FIELDS: FIELDS };

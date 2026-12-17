@@ -7,6 +7,8 @@ import Breadcrumbs from "../components/Breadcrumbs";
 import PriceFilter from "../components/PriceFilter";
 import FilterSheet from "../components/FilterSheet";
 import closestTerm from "../utils/closestTerm";
+import correctPhrase from "../utils/correctPhrase";
+import useSearchWords from "../utils/useSearchWords";
 import { useBadges } from "../context/BadgesContext";
 
 const PURPOSES = [
@@ -56,6 +58,7 @@ export default function SearchPage() {
   const [maxPrice, setMaxPrice] = useState(searchParams.get("max") || "");
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [knownNames, setKnownNames] = useState([]);
+  const searchWordList = useSearchWords(true);
   const [categoryList, setCategoryList] = useState([]);
   const [floors, setFloors] = useState([]);
   const [products, setProducts] = useState([]);
@@ -256,7 +259,7 @@ export default function SearchPage() {
       </>
     );
   }
-  const suggestion = query && !loading && products.length === 0 ? closestTerm(query, knownNames) : "";
+  const suggestion = query && !loading && products.length === 0 ? (correctPhrase(query, searchWordList) || closestTerm(query, knownNames)) : "";
 
   return (
     <div className="min-h-screen bg-mall-900">

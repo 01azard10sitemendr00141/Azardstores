@@ -1,5 +1,5 @@
 // "Did you mean": the closest known name (category, subcategory or brand) to what was typed, or "".
-function distance(a, b) {
+export function distance(a, b) {
   const m = a.length;
   const n = b.length;
   if (!m) return n;
