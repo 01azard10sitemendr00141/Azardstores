@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { buildSearchClauses, normalizeTerm, searchWords, scoreProduct } = require("../utils/searchMatch");
+const { buildSearchClauses, normalizeTerm, searchWords, scoreProduct, collectSearchWords } = require("../utils/searchMatch");
 
 const matches = (clauses, doc) => clauses.every((clause) => clause.$or.some((c) => {
   const [field, pattern] = Object.entries(c)[0];
@@ -50,4 +50,14 @@ test("name matches rank above description matches", () => {
   const byDescription = scoreProduct({ name: "Laptop bag", description: "" }, "lap");
   const onlyDescription = scoreProduct({ name: "Lenovo x13", description: "business laptop" }, "lap");
   assert.ok(byName > onlyDescription && byDescription > onlyDescription);
+});
+
+test("spelling-help words come from names, most common first", () => {
+  const words = collectSearchWords([
+    { name: "Samsung Galaxy A17", brand: "Samsung", category: "Phones" },
+    { name: "Samsung TV 43 inch", brand: "Samsung", category: "Televisions" },
+  ]);
+  assert.equal(words[0], "samsung");
+  assert.ok(words.includes("galaxy") && words.includes("phones"));
+  assert.ok(!words.includes("a17") && !words.includes("43"));
 });

@@ -1,6 +1,6 @@
 const express = require("express");
 const { applyContentFields } = require("../utils/productContent");
-const { buildSearchClauses, scoreProduct, normalizeTerm, searchWords, SEARCH_FIELDS } = require("../utils/searchMatch");
+const { buildSearchClauses, scoreProduct, normalizeTerm, searchWords, collectSearchWords, SEARCH_FIELDS } = require("../utils/searchMatch");
 const SearchTerm = require("../models/SearchTerm");
 const { withFormattedContent, formatLegacyDescription, autoFillContent } = require("../utils/legacyDescription");
 const multer = require("multer");
@@ -386,6 +386,26 @@ router.get("/", async (req, res, next) => {
       products: products.map((product) => serializeAvailableInventory(product, activeInventoryShopIds)),
       ...(includeTotal ? { total, page: pageNumber, pages: Math.ceil(total / pageSize) } : {}),
     });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// GET /api/products/search-words - public. Words from product names, brands and categories, for "Did you mean".
+let searchWordsCache = { at: 0, words: [] };
+router.get("/search-words", async (_req, res, next) => {
+  try {
+    if (Date.now() - searchWordsCache.at > 10 * 60 * 1000) {
+      const activeShopIds = await getActiveShopIds();
+      const products = await Product.find({
+        isActive: true,
+        $or: [{ status: "published" }, { status: { $exists: false } }],
+        $and: [{ $or: [{ shop: { $in: activeShopIds } }, { "inventoryLocations.shop": { $in: activeShopIds } }] }],
+      }).select("name brand category subcategory").limit(5000).lean();
+      searchWordsCache = { at: Date.now(), words: collectSearchWords(products) };
+    }
+    res.set("Cache-Control", "public, max-age=600");
+    res.json({ words: searchWordsCache.words });
   } catch (err) {
     next(err);
   }
