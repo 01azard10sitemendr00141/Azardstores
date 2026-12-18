@@ -50,6 +50,7 @@ const stockRequestSchema = new Schema(
     quoteExpiresAt: { type: Date, default: null },
     quoteExtendedAt: { type: Date, default: null },
     quoteExtensionCount: { type: Number, default: 0, min: 0, max: 1 },
+    recheckCount: { type: Number, default: 0, min: 0 },
     createdBy: { type: Schema.Types.ObjectId, ref: "User", default: null },
     events: { type: [stockRequestEventSchema], default: [] },
   },

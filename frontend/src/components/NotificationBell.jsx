@@ -80,7 +80,7 @@ export default function NotificationBell() {
           <ul>
             {items.map((item) => (
               <li key={item.id}>
-                <Link to="/dashboard" onClick={() => setOpen(false)} className="flex gap-3 rounded-xl p-3 hover:bg-mall-800">
+                <Link to={item.targetId ? `/dashboard?o=${item.targetId}#orders` : "/dashboard#orders"} onClick={() => setOpen(false)} className="flex gap-3 rounded-xl p-3 hover:bg-mall-800">
                   <span aria-hidden="true" className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${item.unread ? "bg-mall-accent" : "bg-transparent"}`} />
                   <span className="min-w-0">
                     <span className="block text-sm font-medium text-cream">{item.title}{item.unread && <span className="sr-only"> (new)</span>}</span>

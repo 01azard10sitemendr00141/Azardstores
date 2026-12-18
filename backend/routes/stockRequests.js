@@ -9,7 +9,7 @@ const User = require("../models/User");
 const { protect, requireRole, optionalAuth, setAuthCookie, signAuthToken, requirePermission } = require("../middleware/auth");
 const { parseListQuery, escapeRegex, queryText } = require("../utils/listQuery");
 const { normalizePhone } = require("../utils/normalizePhone");
-const { quoteExpiryFrom, validateSetAsideQuantity, canExtendQuote, stockRequestCanCancel, stockRequestBelongsToUser, expireLinkedStockOrder } = require("../utils/stockRequest");
+const { quoteExpiryFrom, validateSetAsideQuantity, canExtendQuote, stockRequestCanCancel, stockRequestBelongsToUser, expireLinkedStockOrder, canRecheckQuote, resetRequestForRecheck } = require("../utils/stockRequest");
 const { emitOrderCreatedEvent, emitOrderEvent } = require("../utils/orderRealtime");
 
 const router = express.Router();
@@ -262,6 +262,41 @@ router.post("/", optionalAuth, async (req, res, next) => {
         isPhoneVerified: createdUser.isPhoneVerified,
       } : undefined,
     });
+  } catch (error) { next(error); }
+});
+
+// Customer asks for a fresh quote after the old one ran out, without redoing the cart.
+router.post("/:id/recheck", optionalAuth, async (req, res, next) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) return res.status(404).json({ message: "Stock request not found." });
+    const request = await StockRequest.findById(req.params.id);
+    if (!request) return res.status(404).json({ message: "Stock request not found." });
+    if (req.user) {
+      if (!stockRequestBelongsToUser(request, req.user)) return res.status(404).json({ message: "Stock request not found." });
+    } else {
+      const contact = normalizePhone(String(req.body?.contact || ""));
+      const email = String(req.body?.contact || "").trim().toLowerCase();
+      const phoneMatches = contact && normalizePhone(request.guestInfo.phone) === contact;
+      const emailMatches = email && String(request.guestInfo.email || "").trim().toLowerCase() === email;
+      if (!phoneMatches && !emailMatches) return res.status(404).json({ message: "Stock request not found." });
+    }
+    if (!canRecheckQuote(request)) return res.status(409).json({ message: "A fresh quote can't be requested for this order right now. Please message Azard Stores." });
+    resetRequestForRecheck(request);
+    await request.save();
+    const order = await Order.findOne({ stockRequest: request._id, checkoutDetailsCompletedAt: null, status: { $in: ["expired", "cancelled", "pending"] } });
+    if (order) {
+      order.status = "pending";
+      order.cancellationReason = "";
+      for (const line of order.items) {
+        const requestItem = request.items.find((item) => String(item.product) === String(line.product) && String(item.variantId || "") === String(line.variantId || ""));
+        if (requestItem) line.price = requestItem.catalogPrice;
+      }
+      order.totalAmount = order.items.reduce((sum, line) => sum + Number(line.price || 0) * line.quantity, 0);
+      order.events.push({ type: "quote_recheck_requested", label: "Fresh quote requested", note: "Staff are checking availability and prices again. No payment is due.", createdAt: new Date() });
+      await order.save();
+      emitOrderEvent(req.app.get("io"), "order-details-updated", order);
+    }
+    res.json(request);
   } catch (error) { next(error); }
 });
 

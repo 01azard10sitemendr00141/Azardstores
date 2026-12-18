@@ -1,3 +1,4 @@
+const { MAX_RECHECKS, canRecheckQuote, resetRequestForRecheck } = require("./quoteRecheck");
 const QUOTE_VALIDITY_MS = 12 * 60 * 60 * 1000;
 const StockRequest = require("../models/StockRequest");
 const Order = require("../models/Order");
@@ -66,6 +67,9 @@ async function expireLinkedStockOrder(stockRequest, note, io = null) {
 }
 
 module.exports = {
+  MAX_RECHECKS,
+  canRecheckQuote,
+  resetRequestForRecheck,
   QUOTE_VALIDITY_MS,
   quoteExpiryFrom,
   validateSetAsideQuantity,

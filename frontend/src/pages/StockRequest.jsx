@@ -33,6 +33,8 @@ export default function StockRequest() {
   const [emailCodeError, setEmailCodeError] = useState("");
   const [emailCodeMessage, setEmailCodeMessage] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [saveAddress, setSaveAddress] = useState(false);
+  const [recheckBusy, setRecheckBusy] = useState(false);
   const [refreshError, setRefreshError] = useState("");
   const [lastRefresh, setLastRefresh] = useState(null);
 
@@ -138,6 +140,29 @@ export default function StockRequest() {
   const whatsappMessage = `Hi, I'm following up on stock request ${requestReference}. Could you please share an update?`;
   const whatsappUrl = `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(whatsappMessage)}`;
 
+  // Start from the delivery address saved on the account.
+  useEffect(() => {
+    const saved = user?.savedDeliveryAddress;
+    if (!saved) return;
+    setCounty(saved.county || "");
+    setTown(saved.town || "");
+    setAddress(saved.address || "");
+    setRouteId(saved.routeId || "");
+  }, [user?.id]);
+
+  async function askFreshQuote() {
+    setRecheckBusy(true);
+    setError("");
+    try {
+      await api.post(`/stock-requests/${id}/recheck`, user ? {} : { contact: contact.trim() });
+      await refreshRequestDetails();
+    } catch (requestError) {
+      setError(requestError.response?.data?.message || "We could not ask for a fresh quote. Please message Azard Stores.");
+    } finally {
+      setRecheckBusy(false);
+    }
+  }
+
   useEffect(() => {
     api.get("/auth/verification-methods").then((res) => setCaps(res.data)).catch(() => {});
   }, []);
@@ -238,6 +263,18 @@ export default function StockRequest() {
         storeBalanceAmount: balanceApplied,
         guestInfo,
       });
+      if (user && saveAddress && !isPickup) {
+        try {
+          await api.put("/auth/me", {
+            name: user.name,
+            phone: user.phone,
+            savedDeliveryAddress: { county: county.trim(), town: town.trim(), address: selectedRoute?.serviceType === "direct" || isCbd ? address.trim() : "", routeId: selectedRoute?._id || "" },
+          });
+          await refreshUser();
+        } catch {
+          // The order is placed; a failed address save should not get in the way.
+        }
+      }
       // Signed-in customers pay from their order page; guests keep the confirmation page.
       if (user) navigate(`/dashboard?o=${response.data._id}#orders`, { replace: true });
       else navigate("/order-success", { state: { order: response.data }, replace: true });
@@ -249,6 +286,7 @@ export default function StockRequest() {
   }
 
   const live = ["checking", "partial"].includes(request?.status);
+  const canAskFresh = Boolean(request) && !quoteActive && (["expired", "released"].includes(request.status) || request.status === "quoted");
   const statusTitle = !request ? "" : request.status === "checking" ? "Checking availability" : request.status === "partial" ? "Confirming the remaining items" : request.status === "quoted" ? (quoteActive ? "Confirmed and ready" : "Quote expired") : request.status === "converted" ? "Order placed" : request.status === "cancelled" ? "Request cancelled" : "Stock hold released";
   const statusNote = !request ? "" : request.status === "checking" ? "We are confirming each item and its price. This page updates by itself, usually within 2 business hours." : request.status === "partial" ? "We are confirming availability and prices for the remaining items." : quoteActive ? `Prices are held until ${new Date(request.quoteExpiresAt).toLocaleString("en-KE", { weekday: "short", hour: "numeric", minute: "2-digit" })}.` : "This quote is no longer active. Message us and we will check again.";
   const select = "mt-1.5 h-12 w-full rounded-xl bg-mall-800 px-3 text-[15px] text-cream ring-1 ring-cream/10 focus:outline-none focus:ring-mall-accent";
@@ -319,6 +357,12 @@ export default function StockRequest() {
                   </li>
                 ))}
               </ul>
+              {canAskFresh ? (
+                <button type="button" onClick={askFreshQuote} disabled={recheckBusy} className="mt-4 flex h-12 w-full items-center justify-center rounded-full bg-mall-accent text-sm font-semibold text-mall-900 disabled:opacity-50">
+                  {recheckBusy ? "Asking…" : "Ask for a fresh quote"}
+                </button>
+              ) : null}
+              {error && request && !quoteActive ? <p role="alert" className="mt-3 text-sm text-red-300">{error}</p> : null}
               {whatsappNumber ? (
                 <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex h-10 items-center gap-1.5 rounded-full px-1 text-sm font-semibold text-mall-accent hover:text-cream">
                   <MessageCircle size={15} aria-hidden="true" /> Ask us on WhatsApp
@@ -365,6 +409,9 @@ export default function StockRequest() {
                       ) : null}
                       {addressRequired || isCbd ? (
                         <label className="block text-xs text-cream/60">Delivery address<input required minLength={8} value={address} onChange={(event) => setAddress(event.target.value)} placeholder="Street, building, floor" className={select} /></label>
+                      ) : null}
+                      {user ? (
+                        <label className="flex items-start gap-3 text-sm text-cream/80"><input type="checkbox" checked={saveAddress} onChange={(event) => setSaveAddress(event.target.checked)} className="mt-1 h-4 w-4 accent-[#1683FF]" />Save this address to my account.</label>
                       ) : null}
                       {isCbd ? (
                         <label className="flex items-start gap-3 text-sm text-cream/80"><input type="checkbox" checked={cbdConfirmed} onChange={(event) => setCbdConfirmed(event.target.checked)} className="mt-1 h-4 w-4 accent-[#1683FF]" />This address is inside Nairobi CBD.</label>

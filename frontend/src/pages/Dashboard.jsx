@@ -327,7 +327,9 @@ function rowLabel(row) {
 const PILL = { needs: "bg-mall-accent text-mall-900", progress: "bg-mall-accent/15 text-mall-accent", done: "bg-emerald-400/15 text-emerald-200", closed: "bg-cream/10 text-cream/60" };
 
 // Order page before payment: the chapters, with the current one marked.
-function RequestDetail({ request }) {
+function RequestDetail({ request, onRecheck }) {
+  const [asking, setAsking] = useState(false);
+  const ended = request.status !== "quoted" ? ["expired", "released"].includes(request.status) : Date.parse(request.quoteExpiresAt) <= Date.now();
   const quoted = request.status === "quoted" && Date.parse(request.quoteExpiresAt) > Date.now();
   const checking = ["checking", "partial"].includes(request.status);
   const chapters = [
@@ -368,6 +370,11 @@ function RequestDetail({ request }) {
       ) : null}
 
       {quoted ? <p className="text-xs text-cream/60">Prices are held until {new Date(request.quoteExpiresAt).toLocaleString("en-KE", { weekday: "short", hour: "numeric", minute: "2-digit" })}.</p> : null}
+      {ended ? (
+        <button type="button" disabled={asking} onClick={async () => { setAsking(true); try { await onRecheck(request._id); } finally { setAsking(false); } }} className="flex h-12 w-full items-center justify-center rounded-full bg-mall-accent text-sm font-semibold text-mall-900 disabled:opacity-50">
+          {asking ? "Asking…" : "Ask for a fresh quote"}
+        </button>
+      ) : null}
       <Link to={`/stock-request/${request._id}`} className={`flex h-12 w-full items-center justify-center gap-2 rounded-full text-sm font-semibold ${quoted ? "bg-mall-accent text-mall-900" : "bg-mall-800 text-cream ring-1 ring-cream/15 hover:ring-mall-accent"}`}>
         {quoted ? "Choose delivery and pay" : "Open request"} <ChevronRight size={15} aria-hidden="true" />
       </Link>
@@ -623,6 +630,18 @@ function OrdersTab() {
   const list = rows.filter((row) => row.bucket === activeFilter);
   const detailRow = selectedRow || list[0] || null;
 
+  async function recheckRequest(requestId) {
+    setActionMessage("");
+    try {
+      await api.post(`/stock-requests/${requestId}/recheck`, {});
+      setActionMessage("Fresh quote requested. We are checking availability and prices again.");
+      setStockRequestsLoadAttempt((attempt) => attempt + 1);
+      setOrdersLoadAttempt((attempt) => attempt + 1);
+    } catch (err) {
+      setActionMessage(err.response?.data?.message || "We could not ask for a fresh quote. Please message Azard Stores.");
+    }
+  }
+
   function openRow(row) {
     const wide = typeof window !== "undefined" && window.matchMedia("(min-width: 768px)").matches;
     navigate(`/dashboard?o=${row.id}#orders`, { replace: wide });
@@ -655,7 +674,7 @@ function OrdersTab() {
         {ordersRefreshWarning ? <p role="status" className="mt-3 text-xs text-amber-100">{ordersRefreshWarning}</p> : null}
         {actionMessage ? <p role="status" className="mt-3 text-sm leading-relaxed text-cream/80">{actionMessage}</p> : null}
         <div className="pt-5">
-          {request ? <RequestDetail request={request} /> : renderOrderBody(order)}
+          {request ? <RequestDetail request={request} onRecheck={recheckRequest} /> : renderOrderBody(order)}
         </div>
       </article>
     );
