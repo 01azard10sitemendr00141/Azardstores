@@ -16,17 +16,17 @@ const STEP_CONFIG = {
 export default function OrderStatusTracker({ status, deliveryArea, paymentMethod, paymentStatus, storeBalanceApplied = 0, totalAmount = 0 }) {
   if (status === "cancelled") {
     return (
-      <div className="flex items-center gap-2.5 bg-red-400/10 border border-red-400/20 rounded-xl px-4 py-3">
+      <div className="flex items-center gap-2.5 border-l-2 border-red-400/60 py-1 pl-3">
         <XCircle size={16} className="text-red-400 shrink-0" />
         <span className="text-red-400 text-sm font-medium">This order was cancelled</span>
       </div>
     );
   }
   if (status === "expired") {
-    return <div className="flex items-center gap-2.5 bg-amber-300/10 border border-amber-300/20 rounded-xl px-4 py-3"><Clock size={16} className="text-amber-200 shrink-0" /><span className="text-amber-100 text-sm font-medium">This order expired after the payment window ended</span></div>;
+    return <div className="flex items-center gap-2.5 border-l-2 border-amber-300/60 py-1 pl-3"><Clock size={16} className="text-amber-200 shrink-0" /><span className="text-amber-100 text-sm font-medium">This order expired after the payment window ended</span></div>;
   }
   if (status === "unavailable") {
-    return <div className="flex items-center gap-2.5 bg-amber-300/10 border border-amber-300/20 rounded-xl px-4 py-3"><XCircle size={16} className="text-amber-200 shrink-0" /><span className="text-amber-100 text-sm font-medium">We could not supply one or more items. Choose how you would like us to follow up below.</span></div>;
+    return <div className="flex items-center gap-2.5 border-l-2 border-amber-300/60 py-1 pl-3"><XCircle size={16} className="text-amber-200 shrink-0" /><span className="text-amber-100 text-sm font-medium">We could not supply one or more items. Choose how you would like us to follow up below.</span></div>;
   }
 
   const directDelivery = deliveryArea === "nairobi-cbd" || deliveryArea === "nairobi-direct";

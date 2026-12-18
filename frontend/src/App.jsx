@@ -12,7 +12,6 @@ const Shop = lazy(() => import("./pages/Shop"));
 const Product = lazy(() => import("./pages/Product"));
 const Search = lazy(() => import("./pages/Search"));
 const Cart = lazy(() => import("./pages/Cart"));
-const Checkout = lazy(() => import("./pages/Checkout"));
 const StockCheck = lazy(() => import("./pages/StockCheck"));
 const StockRequest = lazy(() => import("./pages/StockRequest"));
 const OrderSuccess = lazy(() => import("./pages/OrderSuccess"));
@@ -103,7 +102,7 @@ export default function App() {
         <Route path="/cart" element={<Cart />} />
         <Route path="/stock-check" element={<StockCheck />} />
         <Route path="/stock-request/:id" element={<StockRequest />} />
-        <Route path="/checkout" element={<Checkout />} />
+        <Route path="/checkout" element={<Navigate to="/cart" replace />} />
         <Route path="/order-success" element={<OrderSuccess />} />
         <Route path="/payment/callback" element={<PaymentCallback />} />
         <Route path="/track-order" element={<TrackOrder />} />

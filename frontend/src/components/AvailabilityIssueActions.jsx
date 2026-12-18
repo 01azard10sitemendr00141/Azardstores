@@ -26,7 +26,7 @@ export default function AvailabilityIssueActions({ order, contact = "", onUpdate
   }
 
   return (
-    <section className="rounded-xl border border-amber-300/20 bg-amber-300/5 p-4 space-y-3" aria-live="polite">
+    <section className="border-l-2 border-amber-300/50 pl-4 space-y-3" aria-live="polite">
       <div>
         <p className="text-sm font-semibold text-amber-100">An item is unavailable</p>
         <p className="mt-1 text-xs text-cream/60">{issue.itemIndexes.map((index) => order.items?.[index]?.name || `Item ${index + 1}`).join(", ")}</p>
@@ -47,7 +47,7 @@ export default function AvailabilityIssueActions({ order, contact = "", onUpdate
         <div>
           <p className="text-xs text-cream/65 mb-2">{order.paymentStatus === "paid" && order.storeBalanceCreditedAt ? "Your paid amount is in Store Balance. If you still want an item, ask for a replacement and Azard Stores will coordinate the next step." : order.paymentStatus === "paid" ? "Your payment was received. Azard Stores will confirm the replacement or Store Balance next step; do not pay again for this unavailable order." : "How would you like us to resolve this? No payment is due while Azard Stores follows up."}</p>
           <div className="flex flex-wrap gap-2">
-            <button type="button" disabled={saving} onClick={() => choose("replacement")} className="inline-flex items-center gap-2 rounded-lg bg-mall-accent px-3 py-2 text-xs font-semibold text-mall-900 disabled:opacity-50"><RefreshCw size={13} /> Ask for a replacement</button>
+            <button type="button" disabled={saving} onClick={() => choose("replacement")} className="inline-flex h-11 items-center gap-2 rounded-full bg-mall-accent px-4 text-xs font-semibold text-mall-900 disabled:opacity-50"><RefreshCw size={13} /> Ask for a replacement</button>
             {order.paymentStatus === "paid" && !order.storeBalanceCreditedAt && <button type="button" disabled={saving} onClick={() => choose("store_balance")} className="inline-flex items-center gap-2 rounded-lg border border-cream/15 px-3 py-2 text-xs text-cream/80 disabled:opacity-50"><Wallet size={13} /> Request store balance</button>}
           </div>
           <p className="mt-2 text-[11px] text-cream/35">This records your preference. Check this order’s updates for the confirmed arrangement.</p>

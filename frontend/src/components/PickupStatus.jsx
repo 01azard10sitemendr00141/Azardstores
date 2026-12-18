@@ -42,7 +42,7 @@ export default function PickupStatus({ order, onUpdated }) {
   }
 
   return (
-    <div className="mt-3 rounded-xl bg-mall-800/70 p-3.5 text-sm">
+    <div className="mt-3 border-l-2 border-mall-accent/60 pl-3.5 text-sm">
       <div className="flex items-start gap-2.5">
         <MapPin size={15} className="mt-0.5 shrink-0 text-mall-accent" />
         <div className="min-w-0">
@@ -68,7 +68,7 @@ export default function PickupStatus({ order, onUpdated }) {
             className="w-full rounded-lg bg-mall-700 px-3 py-2 text-sm text-cream outline-none focus:ring-1 focus:ring-mall-accent" />
           {error && <p role="alert" className="text-xs text-red-400">{error}</p>}
           <div className="flex gap-2">
-            <button type="submit" disabled={busy} className="min-h-11 rounded-lg bg-mall-accent px-3 text-xs font-semibold text-mall-900 disabled:opacity-50">{busy ? "Sending..." : "Send request"}</button>
+            <button type="submit" disabled={busy} className="h-11 rounded-full bg-mall-accent px-5 text-xs font-semibold text-mall-900 disabled:opacity-50">{busy ? "Sending..." : "Send request"}</button>
             <button type="button" onClick={() => setAsking(false)} className="min-h-11 px-3 text-xs text-cream/70">Cancel</button>
           </div>
         </form>
