@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate, useParams, Link } from "react-router-dom";
-import { ArrowLeft, ArrowRight, Clock3, MapPin, MessageCircle, Package, RefreshCw, ShieldCheck, Truck } from "lucide-react";
+import { ArrowRight, Check, Clock3, MessageCircle, RefreshCw, ShieldCheck } from "lucide-react";
 import api from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { useSettings } from "../context/SettingsContext";
@@ -10,7 +10,7 @@ export default function StockRequest() {
   const { id } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, refreshUser } = useAuth();
   const { settings } = useSettings();
   const [contact, setContact] = useState(location.state?.contact || "");
   const [request, setRequest] = useState(null);
@@ -21,7 +21,17 @@ export default function StockRequest() {
   const [routeId, setRouteId] = useState("");
   const [address, setAddress] = useState("");
   const [cbdConfirmed, setCbdConfirmed] = useState(false);
-  const [paymentMethod, setPaymentMethod] = useState("cod");
+  const [paymentMethod, setPaymentMethod] = useState("");
+  const [fulfilment, setFulfilment] = useState("delivery");
+  const [pickupPayInFull, setPickupPayInFull] = useState(false);
+  const [storeBalance, setStoreBalance] = useState(Number(user?.storeBalance || 0));
+  const [balanceInput, setBalanceInput] = useState("");
+  const [caps, setCaps] = useState(null);
+  const [emailCodeSent, setEmailCodeSent] = useState(false);
+  const [emailCode, setEmailCode] = useState("");
+  const [emailCodeBusy, setEmailCodeBusy] = useState(false);
+  const [emailCodeError, setEmailCodeError] = useState("");
+  const [emailCodeMessage, setEmailCodeMessage] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [refreshError, setRefreshError] = useState("");
   const [lastRefresh, setLastRefresh] = useState(null);
@@ -106,8 +116,20 @@ export default function StockRequest() {
   const availableRoutes = routes.filter((route) => route.active !== false && String(route.county).trim().toLowerCase() === selectedCounty && String(route.town).trim().toLowerCase() === String(town).trim().toLowerCase());
   const selectedRoute = availableRoutes.find((route) => String(route._id) === routeId) || null;
   const subtotal = useMemo(() => request?.items?.reduce((sum, item) => sum + Number(item.confirmedCustomerPrice || 0) * item.quantity, 0) || 0, [request]);
-  const deliveryFee = isCbd ? getCbdDeliveryFee(subtotal, settings) : Number(selectedRoute?.fee || 0);
+  const isPickup = fulfilment === "pickup";
+  const deliveryFee = isPickup ? 0 : isCbd ? getCbdDeliveryFee(subtotal, settings) : Number(selectedRoute?.fee || 0);
   const total = subtotal + deliveryFee;
+  const deliveryChosen = isPickup || Boolean(county && town && (isCbd || selectedRoute));
+  // Store Balance the customer chooses to use, never more than they have or than the total.
+  const balanceApplied = user ? Math.min(Math.max(0, Number(balanceInput) || 0), storeBalance, total) : 0;
+  const amountDue = Math.max(0, total - balanceApplied);
+  const storeBalanceCoversTotal = Boolean(user && total > 0 && balanceApplied >= total);
+  // Pickup zone: a fixed 50% deposit reserves the order; the rest is paid at the zone.
+  const pickupDeposit = Math.round(total * 50) / 100;
+  const payNow = isPickup ? (pickupPayInFull ? amountDue : Math.max(0, pickupDeposit - balanceApplied)) : (paymentMethod === "cod" ? 0 : amountDue);
+  const payAtZone = isPickup && !pickupPayInFull ? Math.max(0, amountDue - payNow) : 0;
+  const needsEmailVerification = Boolean(user && caps?.email && !user.isEmailVerified);
+  const money = (value) => `KSh ${Number(value || 0).toLocaleString()}`;
   const quoteActive = request?.status === "quoted" && request.quoteExpiresAt && new Date(request.quoteExpiresAt).getTime() > Date.now();
   const accountSetupComplete = !user || !user.accountSetupStage || user.accountSetupStage === "complete";
   const addressRequired = isCbd || selectedRoute?.serviceType === "direct";
@@ -117,16 +139,75 @@ export default function StockRequest() {
   const whatsappUrl = `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(whatsappMessage)}`;
 
   useEffect(() => {
-    if (!isCbd && paymentMethod === "cod") setPaymentMethod(settings.paymentMethods?.mpesa ? "mpesa" : settings.paymentMethods?.paystack ? "paystack" : "");
-  }, [isCbd, settings.paymentMethods?.mpesa, settings.paymentMethods?.paystack]);
+    api.get("/auth/verification-methods").then((res) => setCaps(res.data)).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (!user) return undefined;
+    let alive = true;
+    setStoreBalance(Number(user.storeBalance || 0));
+    api.get("/auth/store-balance")
+      .then((res) => { if (alive) setStoreBalance(Number(res.data.balance || 0)); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [user?.id]);
+
+  // M-Pesa is chosen first. Cash on delivery only exists for Nairobi CBD delivery.
+  useEffect(() => {
+    const codAllowed = isCbd && !isPickup;
+    if (paymentMethod === "cod" && !codAllowed) setPaymentMethod("");
+    if (!paymentMethod || (paymentMethod === "cod" && !codAllowed)) {
+      if (settings.paymentMethods?.mpesa) setPaymentMethod("mpesa");
+      else if (settings.paymentMethods?.paystack) setPaymentMethod("paystack");
+      else if (codAllowed) setPaymentMethod("cod");
+    }
+  }, [isCbd, isPickup, paymentMethod, settings.paymentMethods?.mpesa, settings.paymentMethods?.paystack]);
+
+  async function sendEmailCode() {
+    setEmailCodeError("");
+    setEmailCodeMessage("");
+    setEmailCodeBusy(true);
+    try {
+      const res = await api.post("/auth/send-checkout-email-otp");
+      if (res.data.verified) {
+        await refreshUser();
+        setEmailCodeMessage(res.data.message);
+      } else {
+        setEmailCodeSent(true);
+        setEmailCodeMessage(res.data.message || "A code was sent to your email.");
+      }
+    } catch (err) {
+      setEmailCodeError(err.response?.data?.message || "We could not send the code. Please try again.");
+    } finally {
+      setEmailCodeBusy(false);
+    }
+  }
+
+  async function verifyEmailCode() {
+    setEmailCodeError("");
+    setEmailCodeMessage("");
+    setEmailCodeBusy(true);
+    try {
+      const res = await api.post("/auth/verify-checkout-email-otp", { code: emailCode });
+      await refreshUser();
+      setEmailCodeSent(false);
+      setEmailCode("");
+      setEmailCodeMessage(res.data.message || "Email verified.");
+    } catch (err) {
+      setEmailCodeError(err.response?.data?.message || "That code could not be verified. Check it and try again.");
+    } finally {
+      setEmailCodeBusy(false);
+    }
+  }
 
   async function placeOrder(event) {
     event.preventDefault();
     if (!request || !quoteActive) return;
-    if (!county || !town || (!isCbd && !selectedRoute)) return setError("Choose a valid delivery destination.");
-    if (addressRequired && address.trim().length < 8) return setError("Enter a complete delivery address.");
-    if (isCbd && !cbdConfirmed) return setError("Confirm that the address is inside Nairobi CBD.");
-    if (isCbd && paymentMethod === "cod" && !cbdConfirmed) return setError("Confirm Nairobi CBD eligibility for COD.");
+    if (needsEmailVerification) return setError("Verify your email to continue.");
+    if (!isPickup && (!county || !town || (!isCbd && !selectedRoute))) return setError("Choose a valid delivery destination.");
+    if (!isPickup && addressRequired && address.trim().length < 8) return setError("Enter a complete delivery address.");
+    if (!isPickup && isCbd && paymentMethod === "cod" && !cbdConfirmed) return setError("Confirm that the address is inside Nairobi CBD to pay on delivery.");
+    if (!paymentMethod && !storeBalanceCoversTotal) return setError("Online payment is not available yet. Please contact Azard Stores.");
     setSubmitting(true);
     setError("");
     try {
@@ -144,18 +225,22 @@ export default function StockRequest() {
           expectedPrice: item.confirmedCustomerPrice,
         })),
         channel: "cart",
-        deliveryAddress: selectedRoute?.serviceType === "parcel" ? selectedRoute.officeAddress : address.trim(),
-        deliveryInstructions: selectedRoute?.serviceType === "parcel" ? address.trim() : "",
-        deliveryArea: isCbd ? "nairobi-cbd" : selectedRoute?.serviceType === "direct" ? "nairobi-direct" : "other",
-        deliveryCounty: county,
-        deliveryTown: town,
-        deliveryRouteId: selectedRoute?._id,
+        deliveryAddress: isPickup ? "Azard Stores Pickup Zone" : selectedRoute?.serviceType === "parcel" ? selectedRoute.officeAddress : address.trim(),
+        deliveryInstructions: !isPickup && selectedRoute?.serviceType === "parcel" ? address.trim() : "",
+        deliveryArea: isPickup ? "pickup" : isCbd ? "nairobi-cbd" : selectedRoute?.serviceType === "direct" ? "nairobi-direct" : "other",
+        deliveryCounty: isPickup ? "Nairobi" : county,
+        deliveryTown: isPickup ? "Pickup zone" : town,
+        deliveryRouteId: isPickup ? undefined : selectedRoute?._id,
+        pickupPayInFull: isPickup ? pickupPayInFull : undefined,
         expectedDeliveryFee: deliveryFee,
-        cbdDeliveryConfirmed: cbdConfirmed,
-        paymentMethod: paymentMethod || "cod",
+        cbdDeliveryConfirmed: isPickup ? false : cbdConfirmed,
+        paymentMethod: storeBalanceCoversTotal ? "store_balance" : paymentMethod || "cod",
+        storeBalanceAmount: balanceApplied,
         guestInfo,
       });
-      navigate("/order-success", { state: { order: response.data }, replace: true });
+      // Signed-in customers pay from their order page; guests keep the confirmation page.
+      if (user) navigate(`/dashboard?o=${response.data._id}#orders`, { replace: true });
+      else navigate("/order-success", { state: { order: response.data }, replace: true });
     } catch (requestError) {
       setError(requestError.response?.data?.message || "The order could not be created.");
     } finally {
@@ -163,110 +248,214 @@ export default function StockRequest() {
     }
   }
 
+  const live = ["checking", "partial"].includes(request?.status);
+  const statusTitle = !request ? "" : request.status === "checking" ? "Checking availability" : request.status === "partial" ? "Confirming the remaining items" : request.status === "quoted" ? (quoteActive ? "Confirmed and ready" : "Quote expired") : request.status === "converted" ? "Order placed" : request.status === "cancelled" ? "Request cancelled" : "Stock hold released";
+  const statusNote = !request ? "" : request.status === "checking" ? "We are confirming each item and its price. This page updates by itself, usually within 2 business hours." : request.status === "partial" ? "We are confirming availability and prices for the remaining items." : quoteActive ? `Prices are held until ${new Date(request.quoteExpiresAt).toLocaleString("en-KE", { weekday: "short", hour: "numeric", minute: "2-digit" })}.` : "This quote is no longer active. Message us and we will check again.";
+  const select = "mt-1.5 h-12 w-full rounded-xl bg-mall-800 px-3 text-[15px] text-cream ring-1 ring-cream/10 focus:outline-none focus:ring-mall-accent";
+  const steps = ["Request", "Availability", "Delivery", "Review", "Pay"];
+  const stepNow = !request ? 0 : request.status === "converted" ? 5 : quoteActive ? (deliveryChosen ? 3 : 2) : 1;
+
+  const methods = [
+    ...(settings.paymentMethods?.mpesa ? [["mpesa", "M-Pesa", "Approve a prompt on your phone"]] : []),
+    ...(settings.paymentMethods?.paystack ? [["paystack", "Card", "Pay securely online"]] : []),
+    ...(isCbd && !isPickup ? [["cod", "Cash on delivery", "Pay the rider in Nairobi CBD"]] : []),
+  ];
+  const confirmLabel = submitting ? "Placing order…" : storeBalanceCoversTotal ? "Place order" : paymentMethod === "cod" && !isPickup ? "Place order" : `Continue · ${money(payNow)} to pay`;
+  const canSubmit = !submitting && !needsEmailVerification && deliveryChosen && (Boolean(paymentMethod) || storeBalanceCoversTotal);
+
   return (
-    <main className="min-h-screen bg-mall-900 px-4 py-8 sm:py-12">
-      <div className="mx-auto max-w-3xl">
-        <header className="mb-6 border-b border-cream/15 pb-5">
-          <Link to="/dashboard#orders" className="mb-4 inline-flex min-h-11 items-center gap-2 rounded px-3 text-sm text-cream/60 transition hover:text-cream focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mall-accent">
-            <ArrowLeft size={16} aria-hidden="true" />
-            Back to my orders
-          </Link>
-          <p className="font-mono-tag text-[10px] uppercase tracking-[0.16em] text-mall-orange">Stock and price request</p>
-          <h1 className="mt-1 font-display text-3xl text-cream">#{id.slice(-6).toUpperCase()}</h1>
+    <main className="min-h-screen bg-mall-900 pb-32 md:pb-12">
+      <div className="mx-auto max-w-2xl px-5 pt-5 md:pt-9">
+        <header>
+          <div className="flex items-center justify-between gap-3">
+            <h1 className="font-display text-3xl text-cream">Order {requestReference}</h1>
+            {request ? <span role="status" className={`shrink-0 rounded-full px-3 py-1 font-mono-tag text-[10px] uppercase tracking-wide ${quoteActive ? "bg-emerald-400/15 text-emerald-200" : live ? "bg-mall-accent/15 text-mall-accent" : "bg-amber-300/10 text-amber-200"}`}>{statusTitle}</span> : null}
+          </div>
+          {request ? (
+            <ol aria-label="Progress" className="mt-4 flex items-center gap-1.5 text-[11px]">
+              {steps.map((label, index) => (
+                <li key={label} className="flex min-w-0 flex-1 items-center gap-1.5">
+                  <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${index < stepNow ? "bg-mall-accent text-mall-900" : index === stepNow ? "bg-cream text-mall-900" : "bg-mall-700 text-cream/50"}`}>{index < stepNow ? <Check size={11} aria-hidden="true" /> : index + 1}</span>
+                  <span className={`hidden truncate sm:block ${index === stepNow ? "text-cream" : "text-cream/50"}`}>{label}</span>
+                  {index < steps.length - 1 ? <span className={`h-px flex-1 ${index < stepNow ? "bg-mall-accent" : "bg-cream/15"}`} aria-hidden="true" /> : null}
+                </li>
+              ))}
+            </ol>
+          ) : null}
         </header>
+
         {!request && (
-          <form onSubmit={(event) => { event.preventDefault(); load(contact); }} className="rounded-2xl border border-cream/15 bg-mall-800 p-5">
-            <label className="block text-xs text-cream/60">Phone or email used for the request<input required value={contact} onChange={(event) => setContact(event.target.value)} className="mt-1.5 min-h-11 w-full rounded-xl border border-cream/10 bg-mall-900 px-3 text-sm text-cream" /></label>
-            {error && <p role="alert" className="mt-3 text-xs text-red-300">{error}</p>}
-            <button type="submit" disabled={loading} className="mt-4 min-h-11 w-full rounded-xl bg-mall-accent text-sm font-semibold text-mall-900 disabled:opacity-50">{loading ? "Checking…" : "View stock request"}</button>
+          <form onSubmit={(event) => { event.preventDefault(); load(contact); }} className="mt-8">
+            <label className="block text-sm text-cream/70">Phone or email used for the request
+              <input required value={contact} onChange={(event) => setContact(event.target.value)} className="mt-2 h-12 w-full rounded-xl bg-mall-800 px-3 text-[15px] text-cream ring-1 ring-cream/10 focus:outline-none focus:ring-mall-accent" />
+            </label>
+            {error ? <p role="alert" className="mt-3 text-sm text-red-300">{error}</p> : null}
+            <button type="submit" disabled={loading} className="mt-4 h-12 w-full rounded-full bg-mall-accent text-sm font-semibold text-mall-900 disabled:opacity-50">{loading ? "Checking…" : "View request"}</button>
           </form>
         )}
+
         {request && (
-          <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
-            <div className="lg:col-span-2 flex flex-col gap-3 rounded-2xl border border-cream/15 bg-mall-800 p-4 sm:flex-row sm:items-center sm:justify-between">
-              <div className="min-w-0">
-                {["checking", "partial"].includes(request.status) ? (
-                  <div className="flex items-center gap-2 text-xs text-cream/60" role="status" aria-live="polite">
-                    <span className="h-2 w-2 shrink-0 rounded-full bg-mall-accent motion-safe:animate-pulse" aria-hidden="true" />
-                    <span>
-                      Live updates {lastRefresh ? `· Last checked ${lastRefresh.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "· Checking now"}
-                    </span>
-                  </div>
-                ) : (
-                  <p className="text-xs text-cream/50">
-                    {lastRefresh ? `Status last refreshed ${lastRefresh.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "Status loaded"}
-                  </p>
-                )}
-                {refreshError && (
-                  <div className="mt-2 flex flex-wrap items-center gap-2">
-                    <p role="alert" className="text-xs text-red-300">{refreshError}</p>
-                    <button type="button" onClick={refreshRequestDetails} className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-xs font-semibold text-mall-accent hover:text-cream focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mall-accent">
-                      <RefreshCw size={13} aria-hidden="true" />
-                      Retry refresh
-                    </button>
-                  </div>
-                )}
-              </div>
-            </div>
-            <section className="min-w-0 rounded-2xl border border-cream/15 bg-mall-800 p-5">
-              <div className="mb-5 flex items-start gap-3">
-                <Clock3 size={18} className={quoteActive ? "text-mall-accent" : "text-amber-200"} />
-                <div>
-                  <p className="text-sm font-semibold text-cream">{request.status === "checking" ? "I'm checking availability for your items" : request.status === "partial" ? "I'm confirming the remaining items" : request.status === "quoted" ? quoteActive ? "Confirmed quote ready" : "Quote expired" : request.status === "converted" ? "Converted to an order" : request.status === "cancelled" ? "Request cancelled" : "Stock hold released"}</p>
-                  <p className="mt-1 text-xs leading-relaxed text-cream/50">{request.status === "checking" ? "I'm confirming availability and current prices. I'll update you here as soon as I have an answer, usually within two business hours." : request.status === "partial" ? "I'm confirming availability and current prices for the remaining items." : quoteActive ? `This confirmed quote expires ${new Date(request.quoteExpiresAt).toLocaleString("en-KE")}. Availability and prices are confirmed for the quote period.` : "The confirmed quote is no longer active."}</p>
-                </div>
-              </div>
-              <div className="divide-y divide-cream/10">
+          <form onSubmit={placeOrder} id="order-form">
+            {/* 1 · Availability */}
+            <section aria-labelledby="ch-availability" className="mt-7">
+              <h2 id="ch-availability" className="font-mono-tag text-[11px] uppercase tracking-widest text-mall-accent">1 · Availability</h2>
+              <p className="mt-2 text-sm leading-relaxed text-cream/70">{statusNote}</p>
+              {live ? (
+                <p className="mt-2 flex items-center gap-2 text-xs text-cream/50" role="status" aria-live="polite">
+                  <span className="h-2 w-2 rounded-full bg-mall-accent motion-safe:animate-pulse" aria-hidden="true" />
+                  {lastRefresh ? `Last checked ${lastRefresh.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "Checking now"}
+                </p>
+              ) : null}
+              {refreshError ? (
+                <p className="mt-2 flex flex-wrap items-center gap-2 text-xs text-red-300" role="alert">{refreshError}
+                  <button type="button" onClick={refreshRequestDetails} className="inline-flex h-9 items-center gap-1.5 rounded-full px-3 font-semibold text-mall-accent"><RefreshCw size={13} aria-hidden="true" />Retry</button>
+                </p>
+              ) : null}
+              <ul className="mt-3 divide-y divide-cream/10 border-y border-cream/10">
                 {request.items.map((item) => (
-                  <div key={item._id} className="flex items-start justify-between gap-3 py-3 text-sm">
-                    <div><p className="text-cream">{item.name}</p>{item.variantName && <p className="text-xs text-cream/45">{item.variantName}</p>}<p className="mt-1 text-xs text-cream/40">Qty {item.quantity}</p></div>
-                    {item.confirmedCustomerPrice != null ? <p className="shrink-0 text-cream">KSh {(Number(item.confirmedCustomerPrice) * item.quantity).toLocaleString()}</p> : <p className="text-xs text-cream/40">Checking availability and price</p>}
-                  </div>
+                  <li key={item._id} className="flex items-start justify-between gap-3 py-3 text-[15px]">
+                    <div className="min-w-0"><p className="text-cream">{item.name}</p>{item.variantName ? <p className="text-xs text-cream/50">{item.variantName}</p> : null}<p className="mt-0.5 text-xs text-cream/50">Qty {item.quantity}</p></div>
+                    {item.confirmedCustomerPrice != null ? <p className="shrink-0 font-medium text-cream">{money(Number(item.confirmedCustomerPrice) * item.quantity)}</p> : <p className="shrink-0 text-xs text-cream/50">Checking…</p>}
+                  </li>
                 ))}
-              </div>
-              {whatsappNumber && (
-                <div className="mt-4 flex justify-end">
-                  <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-mall-accent/30 px-3 text-xs font-semibold text-mall-accent transition hover:border-mall-accent hover:bg-mall-accent/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mall-accent">
-                    <MessageCircle size={14} aria-hidden="true" />
-                    WhatsApp help
-                  </a>
-                </div>
-              )}
+              </ul>
+              {whatsappNumber ? (
+                <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex h-10 items-center gap-1.5 rounded-full px-1 text-sm font-semibold text-mall-accent hover:text-cream">
+                  <MessageCircle size={15} aria-hidden="true" /> Ask us on WhatsApp
+                </a>
+              ) : null}
             </section>
-            {quoteActive && !accountSetupComplete && <p className="rounded-2xl border border-mall-accent/20 bg-mall-accent/5 p-4 text-sm text-cream/70">Your confirmed quote is ready. Finish setting your password and verifying your email on <Link to="/dashboard#orders" className="text-mall-accent underline">your account dashboard</Link> before continuing to delivery and payment.</p>}
-            {quoteActive && accountSetupComplete && (
-              <aside className="lg:col-start-1 lg:col-span-2">
-                <form onSubmit={placeOrder} className="rounded-2xl border border-cream/15 bg-mall-800 p-5">
-                  <h2 className="font-display text-xl text-cream">Choose delivery and payment</h2>
-                  <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                    <label className="text-xs text-cream/60">County<select required value={county} onChange={(event) => { setCounty(event.target.value); setTown(""); setRouteId(""); setCbdConfirmed(false); }} className="mt-1.5 min-h-11 w-full rounded-xl border border-cream/10 bg-mall-900 px-3 text-sm text-cream"><option value="">Choose county</option>{counties.map((value) => <option key={value} value={value}>{value}</option>)}</select></label>
-                    <label className="text-xs text-cream/60">Town / area<select required value={town} onChange={(event) => { setTown(event.target.value); setRouteId(""); setCbdConfirmed(false); }} className="mt-1.5 min-h-11 w-full rounded-xl border border-cream/10 bg-mall-900 px-3 text-sm text-cream"><option value="">Choose town</option>{towns.map((value) => <option key={value} value={value}>{value}</option>)}</select></label>
+
+            {quoteActive && !accountSetupComplete ? (
+              <p className="mt-7 text-sm leading-relaxed text-cream/70">Your quote is ready. Finish setting your password and verifying your email on <Link to="/dashboard#orders" className="text-mall-accent underline">your account page</Link>, then come back to choose delivery and pay.</p>
+            ) : null}
+
+            {quoteActive && accountSetupComplete ? (
+              <>
+                {/* 2 · Delivery */}
+                <section aria-labelledby="ch-delivery" className="mt-9">
+                  <h2 id="ch-delivery" className="font-mono-tag text-[11px] uppercase tracking-widest text-mall-accent">2 · Delivery</h2>
+                  <div role="radiogroup" aria-label="How do you want to get it?" className="mt-3 grid grid-cols-2 gap-2">
+                    {[["delivery", "Deliver to me"], ["pickup", "Pickup zone · Free"]].map(([value, label]) => (
+                      <button key={value} type="button" role="radio" aria-checked={fulfilment === value} onClick={() => setFulfilment(value)}
+                        className={`h-12 rounded-full px-3 text-sm transition ${fulfilment === value ? "bg-mall-accent font-semibold text-mall-900" : "bg-mall-800 text-cream/80 ring-1 ring-cream/10 hover:ring-mall-accent"}`}>{label}</button>
+                    ))}
                   </div>
-                  {!isCbd && town && (
-                    <label className="mt-3 block text-xs text-cream/60">Delivery option<select required value={routeId} onChange={(event) => setRouteId(event.target.value)} className="mt-1.5 min-h-11 w-full rounded-xl border border-cream/10 bg-mall-900 px-3 text-sm text-cream"><option value="">Choose route</option>{availableRoutes.map((route) => <option key={route._id} value={route._id}>{route.serviceType === "direct" ? "Direct delivery" : "Parcel"} · {route.officeName || route.town} · KSh {Number(route.fee || 0).toLocaleString()}</option>)}</select></label>
+
+                  {isPickup ? (
+                    <div className="mt-4">
+                      <p className="text-sm leading-relaxed text-cream/70">Collect it for free at the Azard Stores pickup zone. A payment reserves it for you.</p>
+                      <div role="radiogroup" aria-label="Pickup payment" className="mt-3 divide-y divide-cream/10 border-y border-cream/10">
+                        {[[false, `Pay 50% deposit · ${money(pickupDeposit)}`, "Collect within 3 days and pay the rest at the pickup zone."], [true, `Pay in full · ${money(total)}`, "Collect within 7 days. You can ask once for 3 more days."]].map(([full, title, note]) => (
+                          <label key={String(full)} className="flex cursor-pointer items-start gap-3 py-3">
+                            <input type="radio" name="pickup-payment" checked={pickupPayInFull === full} onChange={() => setPickupPayInFull(full)} className="mt-1 h-4 w-4 accent-[#1683FF]" />
+                            <span><span className="block text-[15px] text-cream">{title}</span><span className="block text-xs text-cream/60">{note}</span></span>
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="mt-3 space-y-3">
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        <label className="text-xs text-cream/60">County<select required value={county} onChange={(event) => { setCounty(event.target.value); setTown(""); setRouteId(""); setCbdConfirmed(false); }} className={select}><option value="">Choose county</option>{counties.map((value) => <option key={value} value={value}>{value}</option>)}</select></label>
+                        <label className="text-xs text-cream/60">Town or area<select required value={town} onChange={(event) => { setTown(event.target.value); setRouteId(""); setCbdConfirmed(false); }} className={select}><option value="">Choose town</option>{towns.map((value) => <option key={value} value={value}>{value}</option>)}</select></label>
+                      </div>
+                      {!isCbd && town ? (
+                        <label className="block text-xs text-cream/60">Delivery option<select required value={routeId} onChange={(event) => setRouteId(event.target.value)} className={select}><option value="">Choose one</option>{availableRoutes.map((route) => <option key={route._id} value={route._id}>{route.serviceType === "direct" ? "Direct delivery" : "Parcel"} · {route.officeName || route.town} · {money(route.fee)}</option>)}</select></label>
+                      ) : null}
+                      {addressRequired || isCbd ? (
+                        <label className="block text-xs text-cream/60">Delivery address<input required minLength={8} value={address} onChange={(event) => setAddress(event.target.value)} placeholder="Street, building, floor" className={select} /></label>
+                      ) : null}
+                      {isCbd ? (
+                        <label className="flex items-start gap-3 text-sm text-cream/80"><input type="checkbox" checked={cbdConfirmed} onChange={(event) => setCbdConfirmed(event.target.checked)} className="mt-1 h-4 w-4 accent-[#1683FF]" />This address is inside Nairobi CBD.</label>
+                      ) : null}
+                    </div>
                   )}
-                  {(addressRequired || isCbd) && <label className="mt-3 block text-xs text-cream/60">Delivery address<input required minLength={8} value={address} onChange={(event) => setAddress(event.target.value)} className="mt-1.5 min-h-11 w-full rounded-xl border border-cream/10 bg-mall-900 px-3 text-sm text-cream" /></label>}
-                  {isCbd && <label className="mt-3 flex min-h-11 items-start gap-3 rounded-xl border border-cream/10 p-3 text-xs text-cream/70"><input type="checkbox" checked={cbdConfirmed} onChange={(event) => setCbdConfirmed(event.target.checked)} className="mt-0.5" />I confirm this address is inside eligible Nairobi CBD for delivery.</label>}
-                  <div className="mt-4 grid gap-2 sm:grid-cols-3">
-                    {isCbd && <button type="button" onClick={() => setPaymentMethod("cod")} className={`min-h-11 rounded-xl border px-3 text-xs ${paymentMethod === "cod" ? "border-mall-orange bg-mall-orange text-mall-900" : "border-cream/15 text-cream/70"}`}>Cash on delivery</button>}
-                    {settings.paymentMethods?.mpesa && <button type="button" onClick={() => setPaymentMethod("mpesa")} className={`min-h-11 rounded-xl border px-3 text-xs ${paymentMethod === "mpesa" ? "border-mall-orange bg-mall-orange text-mall-900" : "border-cream/15 text-cream/70"}`}>M-Pesa</button>}
-                    {settings.paymentMethods?.paystack && <button type="button" onClick={() => setPaymentMethod("paystack")} className={`min-h-11 rounded-xl border px-3 text-xs ${paymentMethod === "paystack" ? "border-mall-orange bg-mall-orange text-mall-900" : "border-cream/15 text-cream/70"}`}>Card</button>}
-                  </div>
-                  <div className="mt-5 border-t border-cream/10 pt-4">
-                    <div className="flex justify-between text-sm text-cream/70"><span>Confirmed items</span><span>KSh {subtotal.toLocaleString()}</span></div>
-                    <div className="mt-2 flex justify-between text-sm text-cream/70"><span>Delivery</span><span>{county && town && (isCbd || selectedRoute) ? `KSh ${deliveryFee.toLocaleString()}` : "Choose destination"}</span></div>
-                    <div className="mt-3 flex justify-between text-cream"><span className="text-sm font-semibold">Final total</span><span className="font-display text-xl">KSh {total.toLocaleString()}</span></div>
-                  </div>
-                  {error && <p role="alert" className="mt-4 text-xs text-red-300">{error}</p>}
-                  <button type="submit" disabled={submitting || !paymentMethod || !county || !town || (!isCbd && !selectedRoute)} className="mt-5 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-mall-orange text-sm font-semibold text-mall-900 disabled:opacity-50">
-                    {submitting ? "Creating order…" : "Create order"} <ArrowRight size={15} />
-                  </button>
-                </form>
-              </aside>
-            )}
-          </div>
+                </section>
+
+                {/* 3 · Review */}
+                <section aria-labelledby="ch-review" className="mt-9">
+                  <h2 id="ch-review" className="font-mono-tag text-[11px] uppercase tracking-widest text-mall-accent">3 · Review</h2>
+
+                  {needsEmailVerification ? (
+                    <div className="mt-3 border-l-2 border-mall-accent pl-4">
+                      <p className="text-[15px] font-medium text-cream">Verify your email to continue</p>
+                      <p className="mt-1 text-xs leading-relaxed text-cream/60">We send your receipt and order updates to {user?.email}.</p>
+                      {emailCodeSent ? (
+                        <div className="mt-3 flex gap-2">
+                          <input inputMode="numeric" autoComplete="one-time-code" maxLength={8} value={emailCode} onChange={(event) => setEmailCode(event.target.value)} placeholder="Code" aria-label="Email code" className="h-11 w-32 rounded-xl bg-mall-800 px-3 text-[15px] text-cream ring-1 ring-cream/10 focus:outline-none focus:ring-mall-accent" />
+                          <button type="button" onClick={verifyEmailCode} disabled={emailCodeBusy || !emailCode.trim()} className="h-11 rounded-full bg-mall-accent px-5 text-sm font-semibold text-mall-900 disabled:opacity-50">{emailCodeBusy ? "Checking…" : "Verify"}</button>
+                        </div>
+                      ) : (
+                        <button type="button" onClick={sendEmailCode} disabled={emailCodeBusy} className="mt-3 h-11 rounded-full bg-mall-accent px-5 text-sm font-semibold text-mall-900 disabled:opacity-50">{emailCodeBusy ? "Sending…" : "Send verification code"}</button>
+                      )}
+                      {emailCodeMessage ? <p role="status" className="mt-2 text-xs text-emerald-200">{emailCodeMessage}</p> : null}
+                      {emailCodeError ? <p role="alert" className="mt-2 text-xs text-red-300">{emailCodeError}</p> : null}
+                    </div>
+                  ) : null}
+
+                  {user && storeBalance > 0 ? (
+                    <div className="mt-4">
+                      <label className="block text-sm text-cream/80" htmlFor="use-balance">Use Store Balance <span className="text-cream/50">({money(storeBalance)} available)</span></label>
+                      <div className="mt-1.5 flex gap-2">
+                        <input id="use-balance" inputMode="numeric" value={balanceInput} onChange={(event) => setBalanceInput(event.target.value.replace(/[^\d.]/g, ""))} placeholder="0" className="h-11 w-36 rounded-xl bg-mall-800 px-3 text-[15px] text-cream ring-1 ring-cream/10 focus:outline-none focus:ring-mall-accent" />
+                        <button type="button" onClick={() => setBalanceInput(String(Math.min(storeBalance, total)))} className="h-11 rounded-full px-4 text-sm font-semibold text-mall-accent ring-1 ring-mall-accent/40 hover:bg-mall-accent/10">Use all</button>
+                      </div>
+                    </div>
+                  ) : null}
+
+                  <dl className="mt-4 space-y-2 text-[15px]">
+                    <div className="flex justify-between gap-4"><dt className="text-cream/70">Items</dt><dd className="text-cream">{money(subtotal)}</dd></div>
+                    <div className="flex justify-between gap-4"><dt className="text-cream/70">{isPickup ? "Pickup zone" : "Delivery"}</dt><dd className="text-cream">{isPickup ? "Free" : deliveryChosen ? money(deliveryFee) : "Choose above"}</dd></div>
+                    {balanceApplied > 0 ? <div className="flex justify-between gap-4"><dt className="text-cream/70">Store Balance</dt><dd className="text-emerald-200">− {money(balanceApplied)}</dd></div> : null}
+                    <div className="flex items-baseline justify-between gap-4 border-t border-cream/10 pt-3"><dt className="font-semibold text-cream">Total</dt><dd className="font-display text-2xl text-cream">{money(total)}</dd></div>
+                    {isPickup ? (
+                      <>
+                        <div className="flex justify-between gap-4 text-sm"><dt className="text-cream/70">Pay now</dt><dd className="text-cream">{money(payNow)}</dd></div>
+                        {payAtZone > 0 ? <div className="flex justify-between gap-4 text-sm"><dt className="text-cream/70">Pay at the pickup zone</dt><dd className="text-cream">{money(payAtZone)}</dd></div> : null}
+                      </>
+                    ) : null}
+                  </dl>
+                </section>
+
+                {/* 4 · Pay */}
+                {!storeBalanceCoversTotal ? (
+                  <section aria-labelledby="ch-pay" className="mt-9">
+                    <h2 id="ch-pay" className="font-mono-tag text-[11px] uppercase tracking-widest text-mall-accent">4 · Pay with</h2>
+                    {methods.length ? (
+                      <div role="radiogroup" aria-label="Payment method" className="mt-3 divide-y divide-cream/10 border-y border-cream/10">
+                        {methods.map(([value, label, note]) => (
+                          <label key={value} className="flex cursor-pointer items-center gap-3 py-3.5">
+                            <input type="radio" name="pay-method" checked={paymentMethod === value} onChange={() => setPaymentMethod(value)} className="h-4 w-4 accent-[#1683FF]" />
+                            <span className="min-w-0 flex-1"><span className="block text-[15px] text-cream">{label}</span><span className="block text-xs text-cream/60">{note}</span></span>
+                          </label>
+                        ))}
+                      </div>
+                    ) : <p className="mt-3 text-sm text-amber-200">Online payment is not available right now. Please contact Azard Stores.</p>}
+                    <p className="mt-3 text-xs leading-relaxed text-cream/60">You confirm the order here and pay on the next screen. Nothing is charged until you approve it.</p>
+                  </section>
+                ) : null}
+
+                {error ? <p role="alert" className="mt-6 text-sm text-red-300">{error}</p> : null}
+                <button type="submit" disabled={!canSubmit} className="mt-8 hidden h-12 w-full items-center justify-center gap-2 rounded-full bg-mall-accent text-sm font-semibold text-mall-900 disabled:opacity-50 md:flex">
+                  {confirmLabel} <ArrowRight size={15} aria-hidden="true" />
+                </button>
+              </>
+            ) : null}
+          </form>
         )}
       </div>
+
+      {request && quoteActive && accountSetupComplete ? (
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-cream/10 bg-mall-900/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur md:hidden">
+          <div className="mx-auto flex max-w-xl items-center gap-4">
+            <div className="shrink-0"><p className="text-xs text-cream/60">Total</p><p className="font-display text-xl leading-tight text-cream">{money(total)}</p></div>
+            <button type="submit" form="order-form" disabled={!canSubmit} className="flex h-12 flex-1 items-center justify-center gap-2 rounded-full bg-mall-accent px-4 text-sm font-semibold text-mall-900 disabled:opacity-50">
+              {confirmLabel}
+            </button>
+          </div>
+        </div>
+      ) : null}
     </main>
   );
 }

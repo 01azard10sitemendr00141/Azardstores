@@ -1,5 +1,5 @@
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ChevronRight, ShoppingBag } from "lucide-react";
 import { useCurrentCrumbs } from "../context/BreadcrumbContext";
 import { useCart } from "../context/CartContext";
@@ -223,12 +223,12 @@ function CrumbTrail({ crumbs }) {
   );
 }
 
-function BackBar({ title, flow }) {
+function BackBar({ title, flow, backTo = "/" }) {
   const navigate = useNavigate();
   const crumbs = useCurrentCrumbs();
   function goBack() {
     if (window.history.state && window.history.state.idx > 0) navigate(-1);
-    else navigate("/");
+    else navigate(backTo);
   }
   return (
     <header className="sticky top-0 z-40 bg-mall-900 border-b border-cream/10">
@@ -247,18 +247,35 @@ function BackBar({ title, flow }) {
   );
 }
 
+// True on phones. On iPad and laptop an open order sits beside the list instead of replacing the top bar.
+function useIsPhone() {
+  const query = "(min-width: 768px)";
+  const [phone, setPhone] = useState(() => typeof window !== "undefined" && !window.matchMedia(query).matches);
+  useEffect(() => {
+    const media = window.matchMedia(query);
+    const onChange = () => setPhone(!media.matches);
+    onChange();
+    media.addEventListener("change", onChange);
+    return () => media.removeEventListener("change", onChange);
+  }, []);
+  return phone;
+}
+
 export default function AppShell({ children, footer }) {
-  const { pathname } = useLocation();
+  const { pathname, search, hash } = useLocation();
   const tabs = useTabs();
+  const isPhone = useIsPhone();
   const current = activeTab(pathname);
-  const title = detailTitle(pathname);
+  // On a phone, an open order is its own page: the top bar gives way to a back arrow.
+  const orderOpen = isPhone && pathname === "/dashboard" && new URLSearchParams(search).has("o") && (hash === "" || hash === "#orders");
+  const title = orderOpen ? "Your order" : detailTitle(pathname);
   const isDetail = title !== null;
 
   return (
     <div className="min-h-screen bg-mall-900 text-cream md:flex">
       <Rail tabs={tabs} current={current} />
       <div className="flex-1 min-w-0 flex flex-col">
-        {isDetail ? <BackBar title={title} flow={startsWithAny(pathname, FLOW_PREFIXES)} /> : <TopBar tabs={tabs} current={current} />}
+        {isDetail ? <BackBar title={title} flow={orderOpen || startsWithAny(pathname, FLOW_PREFIXES)} backTo={orderOpen ? "/dashboard" : "/"} /> : <TopBar tabs={tabs} current={current} />}
         {children}
         {showsFooter(pathname) ? footer : null}
       </div>
