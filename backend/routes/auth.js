@@ -339,9 +339,15 @@ router.post(
         return res.status(409).json({ message: "This account is not waiting for a password setup." });
       }
       req.user.password = req.body.password;
-      req.user.accountSetupStage = "email_verification_required";
+      // If email can't be sent yet, a code could never arrive and the customer would
+      // be locked out for good. Finish setup now; email is verified later once sending works.
+      const emailLive = isEmailVerificationLive();
+      req.user.accountSetupStage = emailLive ? "email_verification_required" : "complete";
       await req.user.save();
-      res.json({ message: "Password saved. Verify your email to unlock your account.", user: sanitizeUser(req.user) });
+      res.json({
+        message: emailLive ? "Password saved. Verify your email to unlock your account." : "Password saved. Your account is ready.",
+        user: sanitizeUser(req.user),
+      });
     } catch (err) {
       next(err);
     }
