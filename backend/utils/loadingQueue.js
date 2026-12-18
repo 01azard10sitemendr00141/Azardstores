@@ -1,9 +1,11 @@
+const { adminOrdersVisibilityFilter } = require("./orderVisibility");
+
 function loadingQueueFilter(now = new Date()) {
   return {
     status: "confirmed",
     paymentStatus: "paid",
     $and: [
-      { $or: [{ stockRequest: null }, { checkoutDetailsCompletedAt: { $ne: null } }] },
+      adminOrdersVisibilityFilter(),
       { $or: [{ stockReservedUntil: null }, { stockReservedUntil: { $gt: now } }] },
       { cancellationRequests: { $not: { $elemMatch: { status: "pending" } } } },
     ],

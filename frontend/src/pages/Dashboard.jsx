@@ -297,7 +297,9 @@ const FILTERS = [["needs", "Needs you"], ["progress", "In progress"], ["done", "
 function classifyRow(row) {
   if (row.kind === "request") {
     const status = row.request.status;
+    if (status === "customer_action") return "needs";
     if (status === "quoted") return Date.parse(row.request.quoteExpiresAt) > Date.now() ? "needs" : "closed";
+    if (status === "expired") return row.request.quoteRefreshRequestedAt ? "progress" : "needs";
     if (["checking", "partial"].includes(status)) return "progress";
     return "closed";
   }
@@ -314,6 +316,8 @@ function rowLabel(row) {
     const status = row.request.status;
     if (status === "checking") return "Checking availability";
     if (status === "partial") return "Confirming items";
+    if (status === "customer_action") return "Your choice needed";
+    if (status === "expired" && row.request.quoteRefreshRequestedAt) return "Fresh quote requested";
     if (status === "quoted") return Date.parse(row.request.quoteExpiresAt) > Date.now() ? "Ready · choose delivery" : "Quote expired";
     if (status === "expired") return "Quote expired";
     if (status === "cancelled") return "Cancelled";
@@ -329,12 +333,12 @@ const PILL = { needs: "bg-mall-accent text-mall-900", progress: "bg-mall-accent/
 // Order page before payment: the chapters, with the current one marked.
 function RequestDetail({ request, onRecheck }) {
   const [asking, setAsking] = useState(false);
-  const ended = request.status !== "quoted" ? ["expired", "released"].includes(request.status) : Date.parse(request.quoteExpiresAt) <= Date.now();
+  const ended = request.status !== "quoted" ? request.status === "expired" && !request.quoteRefreshRequestedAt : Date.parse(request.quoteExpiresAt) <= Date.now();
   const quoted = request.status === "quoted" && Date.parse(request.quoteExpiresAt) > Date.now();
-  const checking = ["checking", "partial"].includes(request.status);
+  const checking = ["checking", "partial", "customer_action"].includes(request.status);
   const chapters = [
     ["Request sent", "We have your items.", "done"],
-    ["Availability", checking ? "We are confirming each item and its price." : quoted ? "Confirmed, with prices below." : "No longer active.", checking ? "now" : quoted ? "done" : "stopped"],
+    ["Availability", request.status === "customer_action" ? "Some items are unavailable. Your choice is needed." : checking ? "We are confirming each item and its price." : quoted ? "Confirmed, with prices below." : "No longer active.", checking ? "now" : quoted ? "done" : "stopped"],
     ["Delivery", quoted ? "Choose delivery or the pickup zone." : "After we confirm.", quoted ? "now" : "later"],
     ["Review", "Check your total.", "later"],
     ["Pay", "M-Pesa or card.", "later"],
@@ -361,7 +365,9 @@ function RequestDetail({ request, onRecheck }) {
           {request.items.map((item, index) => (
             <li key={item._id || `${item.name}-${index}`} className="flex items-start justify-between gap-3 py-3 text-[15px]">
               <div className="min-w-0"><p className="text-cream">{item.name}</p><p className="text-xs text-cream/50">{item.variantName ? `${item.variantName} · ` : ""}Qty {item.quantity}</p></div>
-              {item.confirmedQuantity === item.quantity && item.confirmedCustomerPrice != null
+              {item.availabilityStatus === "unavailable"
+                ? <p className="shrink-0 text-xs text-amber-200">Unavailable</p>
+                : item.confirmedQuantity === item.quantity && item.confirmedCustomerPrice != null
                 ? <p className="shrink-0 font-medium text-cream">{money(Number(item.confirmedCustomerPrice) * item.quantity)}</p>
                 : <p className="shrink-0 text-xs text-cream/50">Checking…</p>}
             </li>
@@ -376,7 +382,7 @@ function RequestDetail({ request, onRecheck }) {
         </button>
       ) : null}
       <Link to={`/stock-request/${request._id}`} className={`flex h-12 w-full items-center justify-center gap-2 rounded-full text-sm font-semibold ${quoted ? "bg-mall-accent text-mall-900" : "bg-mall-800 text-cream ring-1 ring-cream/15 hover:ring-mall-accent"}`}>
-        {quoted ? "Choose delivery and pay" : "Open request"} <ChevronRight size={15} aria-hidden="true" />
+        {quoted ? "Choose delivery and pay" : request.status === "customer_action" ? "Choose next step" : "Open request"} <ChevronRight size={15} aria-hidden="true" />
       </Link>
     </div>
   );
@@ -633,7 +639,7 @@ function OrdersTab() {
   async function recheckRequest(requestId) {
     setActionMessage("");
     try {
-      await api.post(`/stock-requests/${requestId}/recheck`, {});
+      await api.post(`/stock-requests/${requestId}/request-refresh`, {});
       setActionMessage("Fresh quote requested. We are checking availability and prices again.");
       setStockRequestsLoadAttempt((attempt) => attempt + 1);
       setOrdersLoadAttempt((attempt) => attempt + 1);
@@ -721,7 +727,9 @@ function OrdersTab() {
                 {isStockCheckOrder && order.stockRequest?.items?.length > 0 && <div className="space-y-2 rounded-xl border border-cream/8 bg-mall-800/40 p-3">
                   {order.stockRequest.items.map((item) => <div key={item._id} className="flex flex-wrap justify-between gap-2 text-xs">
                     <span className="text-cream/70">{item.name}{item.variantName ? ` · ${item.variantName}` : ""} · Qty {item.quantity}</span>
-                    {item.confirmedQuantity === item.quantity && item.confirmedCustomerPrice != null
+                    {item.availabilityStatus === "unavailable"
+                ? <p className="shrink-0 text-xs text-amber-200">Unavailable</p>
+                : item.confirmedQuantity === item.quantity && item.confirmedCustomerPrice != null
                       ? <span className="text-emerald-200">Confirmed · KSh {Number(item.confirmedCustomerPrice).toLocaleString()} each</span>
                       : <span className="text-cream/40">Checking availability and price</span>}
                   </div>)}

@@ -12,10 +12,14 @@ import CustomerCancellationForm from "../components/CustomerCancellationForm";
 import { customerOrderEvents, customerRequestStatus, getCustomerOrderMessage, getCustomerPaymentSummary, getCustomerReturnMessage, orderEventLabel, orderEventNote, storeBalanceCreditAmount } from "../utils/orderEventDisplay";
 import { isReturnWindowOpen } from "../utils/returnWindow";
 import { getAvailableReturnQuantities } from "../utils/returnQuantities";
+import { useAuth } from "../context/AuthContext";
 
 export default function TrackOrder() {
   const { id: idFromUrl } = useParams();
   const location = useLocation();
+  const { user } = useAuth();
+  const isProfileRoute = Boolean(idFromUrl);
+  const accountSetupRequired = Boolean(user?.accountSetupStage && user.accountSetupStage !== "complete");
   const [orderId, setOrderId] = useState(idFromUrl || "");
   const [contact, setContact] = useState(location.state?.contact || "");
   const [order, setOrder] = useState(null);
@@ -42,19 +46,39 @@ export default function TrackOrder() {
       return undefined;
     }
     setOrderId(idFromUrl);
-    setContact(initialContact);
     setOrder(null);
-    setLoading(Boolean(initialContact));
     setError("");
     setRefreshWarning("");
-    if (!initialContact) return undefined;
     let active = true;
-    api.get(`/orders/${idFromUrl}/track`, { params: { contact: initialContact } })
-      .then((response) => { if (active) setOrder(response.data); })
-      .catch((err) => { if (active) setError(err.response?.data?.message || "Couldn't find that order. Check your details and try again."); })
-      .finally(() => { if (active) setLoading(false); });
+    const lookupContact = initialContact || user?.email || user?.phone || "";
+    setContact(lookupContact);
+    setLoading(Boolean(lookupContact || user));
+
+    const loadOrderProfile = async () => {
+      try {
+        if (user) {
+          const response = await api.get("/orders/my");
+          if (!active) return;
+          const ownedOrder = response.data.find((entry) => String(entry._id) === String(idFromUrl));
+          if (ownedOrder) {
+            setOrder(ownedOrder);
+            return;
+          }
+        }
+
+        if (!lookupContact) return;
+        const response = await api.get(`/orders/${idFromUrl}/track`, { params: { contact: lookupContact } });
+        if (active) setOrder(response.data);
+      } catch (err) {
+        if (active) setError(err.response?.data?.message || "Couldn't find that order. Check your details and try again.");
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+
+    loadOrderProfile();
     return () => { active = false; };
-  }, [idFromUrl, location.state?.contact]);
+  }, [idFromUrl, location.state?.contact, user?._id, user?.id, user?.email, user?.phone]);
 
   useEffect(() => {
     if (!order?._id || !contact.trim() || (!hasOpenReturn && !hasPendingDuplicatePayment && !hasOpenDeliveryIssue && !hasActiveReplacement && !["pending", "confirmed", "shipped", "ready_for_collection"].includes(order.status))) return undefined;
@@ -240,20 +264,22 @@ export default function TrackOrder() {
   const paymentSummary = order ? getCustomerPaymentSummary(order) : null;
 
   return (
-    <div className="min-h-screen bg-mall-900">
-      <div className="max-w-lg mx-auto px-4 sm:px-6 py-10 sm:py-16">
+    <div className="customer-order-profile-page min-h-screen bg-mall-900">
+      <div className="mx-auto max-w-3xl px-4 py-8 sm:px-6 sm:py-12">
 
         {/* Header */}
-        <div className="text-center mb-8">
-          <p className="font-mono-tag text-[10px] uppercase text-mall-orange tracking-widest mb-2">Azard Stores</p>
-          <h1 className="font-display text-3xl sm:text-4xl text-cream mb-2">Track your order</h1>
-          <p className="text-cream/40 text-sm">
-            Enter the full tracking ID from your confirmation and the phone or email you used at checkout.
+        <div className="mb-7 border-b border-cream/10 pb-5">
+          <p className="mb-2 font-mono-tag text-[10px] uppercase tracking-widest text-mall-accent">{isProfileRoute ? "Order profile" : "Azard Stores · Order tracking"}</p>
+          <h1 className="mb-2 font-display text-3xl text-cream sm:text-4xl">{isProfileRoute ? "Your order" : "Track your order"}</h1>
+          <p className="max-w-xl text-sm leading-relaxed text-cream/60">
+            {isProfileRoute
+              ? "See your order status, payment, delivery details and the next step in one place."
+              : "Enter the full tracking ID from your confirmation and the phone or email you used at checkout."}
           </p>
         </div>
 
         {/* Lookup form */}
-        <form onSubmit={handleSubmit} className="bg-mall-800 rounded-2xl p-5 sm:p-6 border border-cream/8 mb-6">
+        {(!isProfileRoute || (!order && !loading)) && <form onSubmit={handleSubmit} className="mb-6 rounded-2xl border border-cream/10 bg-mall-800 p-5 sm:p-6">
           <div className="mb-4">
             <label htmlFor="tracking-order-id" className="font-mono-tag text-[9px] uppercase text-cream/30 tracking-widest block mb-2">Full Tracking ID</label>
             <input
@@ -289,16 +315,22 @@ export default function TrackOrder() {
             <Search size={15} />
             {loading ? "Looking up..." : "Track Order"}
           </button>
-        </form>
+        </form>}
+
+        {isProfileRoute && loading && !order && <div role="status" className="flex items-center gap-3 rounded-2xl border border-cream/10 bg-mall-800 px-5 py-6 text-sm text-cream/65">
+          <span className="h-5 w-5 animate-spin rounded-full border-2 border-mall-accent/25 border-t-mall-accent" />
+          Loading your order profile…
+        </div>}
 
         {/* Result */}
         {order && (
-          <div className="bg-mall-800 rounded-2xl p-5 sm:p-6 border border-cream/8">
+          <div className="rounded-2xl border border-cream/10 bg-mall-800 p-5 sm:p-7">
             <div className="flex items-center justify-between mb-5 pb-5 border-b border-cream/10">
-              <span className="font-mono-tag text-[10px] uppercase text-cream/40 tracking-widest">
-                Order #{order._id.slice(-6).toUpperCase()}
-              </span>
-              <span className="font-display text-lg text-cream">KSh {order.totalAmount?.toLocaleString()}</span>
+              <div className="min-w-0">
+                <p className="font-mono-tag text-[10px] uppercase tracking-widest text-cream/55">Order #{order._id.slice(-6).toUpperCase()}</p>
+                <h2 className="mt-1 truncate text-base font-semibold text-cream sm:text-lg">{order.items?.slice(0, 2).map((item) => item.name).join(" · ") || "Order details"}{order.items?.length > 2 ? ` +${order.items.length - 2} more` : ""}</h2>
+              </div>
+              <span className="shrink-0 pl-3 font-display text-lg text-cream sm:text-xl">KSh {order.totalAmount?.toLocaleString()}</span>
             </div>
 
             <div className="mb-5">
@@ -310,8 +342,8 @@ export default function TrackOrder() {
               <p className="text-sm font-medium text-cream">{customerMessage.title}</p>
               <p className="mt-1 text-xs leading-relaxed text-cream/50">{customerMessage.body}</p>
             </div>
-            <div className="mb-5"><AvailabilityIssueActions order={order} contact={contact} onUpdate={setOrder} /></div>
-            <DeliveryIssuePanel order={order} contact={contact} onUpdate={setOrder} />
+            {!accountSetupRequired && <div className="mb-5"><AvailabilityIssueActions order={order} contact={contact} onUpdate={setOrder} /></div>}
+            {!accountSetupRequired && <DeliveryIssuePanel order={order} contact={contact} onUpdate={setOrder} />}
             <div className="flex flex-wrap gap-2 mb-2"><button onClick={() => printDocument("invoice")} className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-cream/15 px-3 py-2 text-xs text-cream/70 sm:min-h-0"><FileText size={13}/> Invoice</button>{(order.receiptNumber || order.paymentStatus === "paid") && <button onClick={() => printDocument("receipt")} className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-mall-accent/10 px-3 py-2 text-xs text-mall-accent sm:min-h-0"><Receipt size={13}/> Receipt</button>}</div>
             {documentMessage && <p role="status" className="mb-4 text-xs text-amber-200">{documentMessage}</p>}
             {order.replacementFor && <div className="mb-4 rounded-lg bg-mall-accent/5 px-3 py-2 text-xs text-cream/65"><p>Replacement order for #{String(order.replacementFor._id || order.replacementFor).slice(-6).toUpperCase()} · {Number(order.replacementPriceDifference) > 0 ? "+" : ""}KSh {Number(order.replacementPriceDifference || 0).toLocaleString()} compared with the original total.</p><Link to={`/track-order/${order.replacementFor._id || order.replacementFor}`} state={{ contact }} className="mt-1 inline-flex min-h-11 items-center gap-1 text-mall-accent underline sm:min-h-0">View original order <ArrowRight size={12}/></Link></div>}
@@ -328,17 +360,17 @@ export default function TrackOrder() {
             {order.parcelReference && order.status !== "ready_for_collection" && <p className="text-cream/45">Parcel reference: {order.parcelReference}</p>}
             {order.paymentReference && <p className="text-cream/45">Payment reference: {order.paymentReference}</p>}
             </div>
-            {order.paymentStatus === "failed" && order.status === "confirmed" && <div className="mb-5"><PaymentFailurePanel order={order} retrying={paying} onRetry={continuePayment} /></div>}
+            {!accountSetupRequired && order.paymentStatus === "failed" && order.status === "confirmed" && <div className="mb-5"><PaymentFailurePanel order={order} retrying={paying} onRetry={continuePayment} /></div>}
             {customerEvents.length > 0 && <div className="mb-5"><p className="font-mono-tag text-[9px] uppercase tracking-widest text-cream/30 mb-3">Order updates</p><div className="space-y-3">{customerEvents.map((event, index) => <div key={`${event.type}-${event.createdAt}-${index}`} className="flex gap-3 text-xs"><span className="mt-1 h-1.5 w-1.5 rounded-full bg-mall-accent shrink-0"/><div><p className="text-cream/75">{orderEventLabel(event)}</p>{orderEventNote(event) && <p className="mt-1 text-cream/45">{orderEventNote(event)}</p>}<p className="mt-1 text-cream/30">{new Date(event.createdAt).toLocaleString("en-KE")}</p></div></div>)}</div></div>}
             {order.returnRequests?.map((request) => { const summary = getCustomerReturnMessage(request, order); return <div key={request._id} className="mb-3 rounded-lg border border-cream/8 bg-mall-700/50 px-3 py-2 text-xs"><p className="font-medium text-cream/75">{request.type === "return" ? "Return" : "Exchange"} · {summary.label}</p><p className="mt-1 text-cream/45">{summary.body}</p></div>; })}
             {order.cancellationRequests?.map((request) => <p key={request._id} className="mb-3 text-xs text-amber-200">Cancellation request: {customerRequestStatus(request.status)}{request.status === "pending" ? " · Azard Stores is reviewing it" : ""}{request.decisionNote ? ` · ${request.decisionNote}` : ""}</p>)}
             {!order.user && order.guestInfo?.email && <Link to="/signup" state={{ claimOrderId: order._id, prefillName: order.guestInfo.name, prefillEmail: order.guestInfo.email }} className="block min-h-11 text-center rounded-lg border border-mall-accent/25 px-3 py-2.5 text-xs text-mall-accent mb-4 sm:min-h-0">Create an account to keep this order in My Orders</Link>}
-            {!(order.paymentAttempts || []).some((attempt) => attempt.status === "review") && !order.paymentTestMode && ["mpesa", "paystack"].includes(order.paymentMethod) && ((order.status === "confirmed" && order.paymentStatus !== "paid" && order.paymentStatus !== "failed") || (order.status === "expired" && order.paymentStatus !== "paid" && (order.paymentAttempts || []).some((attempt) => attempt.provider === "paystack" && attempt.status === "pending"))) && <button disabled={paying} onClick={() => (order.paymentAttempts || []).some((attempt) => attempt.provider === "paystack" && attempt.status === "pending") ? checkPaymentStatus() : continuePayment()} className="min-h-11 w-full rounded-lg bg-mall-accent px-3 py-3 text-xs font-semibold text-mall-900 disabled:opacity-50 sm:min-h-0">{paying ? "Checking payment" : (order.paymentAttempts || []).some((attempt) => attempt.provider === "paystack" && attempt.status === "pending") ? "Check payment status" : "Continue payment"}</button>}
+            {!accountSetupRequired && !(order.paymentAttempts || []).some((attempt) => attempt.status === "review") && !order.paymentTestMode && ["mpesa", "paystack"].includes(order.paymentMethod) && ((order.status === "confirmed" && order.paymentStatus !== "paid" && order.paymentStatus !== "failed") || (order.status === "expired" && order.paymentStatus !== "paid" && (order.paymentAttempts || []).some((attempt) => attempt.provider === "paystack" && attempt.status === "pending"))) && <button disabled={paying} onClick={() => (order.paymentAttempts || []).some((attempt) => attempt.provider === "paystack" && attempt.status === "pending") ? checkPaymentStatus() : continuePayment()} className="min-h-11 w-full rounded-lg bg-mall-accent px-3 py-3 text-xs font-semibold text-mall-900 disabled:opacity-50 sm:min-h-0">{paying ? "Checking payment" : (order.paymentAttempts || []).some((attempt) => attempt.provider === "paystack" && attempt.status === "pending") ? "Check payment status" : "Continue payment"}</button>}
 
             {paymentMessage && <p role="status" className="text-xs text-cream/60 mt-2">{paymentMessage}</p>}
             {orderMessage && <p role="status" className="text-xs text-cream/60 mt-2">{orderMessage}</p>}
-            {["pending", "confirmed"].includes(order.status) && !order.cancellationRequests?.some((request) => request.status === "pending") && <button onClick={() => setShowCancellationForm(true)} className="mt-2 min-h-11 w-full rounded-lg border border-red-400/20 px-3 py-2.5 text-xs text-red-300 sm:min-h-0">{order.paymentStatus === "paid" ? "Request cancellation" : "Cancel order"}</button>}
-            {isReturnWindowOpen(order) && getAvailableReturnQuantities(order).some((quantity) => quantity > 0) && <button onClick={requestReturn} className="mt-2 min-h-11 w-full rounded-lg border border-mall-accent/25 px-3 py-2.5 text-xs text-mall-accent sm:min-h-0">Request return or exchange</button>}
+            {!accountSetupRequired && ["pending", "confirmed"].includes(order.status) && !order.cancellationRequests?.some((request) => request.status === "pending") && <button onClick={() => setShowCancellationForm(true)} className="mt-2 min-h-11 w-full rounded-lg border border-red-400/20 px-3 py-2.5 text-xs text-red-300 sm:min-h-0">{order.paymentStatus === "paid" ? "Request cancellation" : "Cancel order"}</button>}
+            {!accountSetupRequired && isReturnWindowOpen(order) && getAvailableReturnQuantities(order).some((quantity) => quantity > 0) && <button onClick={requestReturn} className="mt-2 min-h-11 w-full rounded-lg border border-mall-accent/25 px-3 py-2.5 text-xs text-mall-accent sm:min-h-0">Request return or exchange</button>}
 
             {/* Items */}
             <div className="space-y-3 mb-5 pt-5 border-t border-cream/8">

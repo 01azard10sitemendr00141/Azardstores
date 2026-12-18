@@ -4,7 +4,14 @@ import { ArrowRight, Check, Clock3, MessageCircle, RefreshCw, ShieldCheck } from
 import api from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { useSettings } from "../context/SettingsContext";
+import { connectRealtime } from "../api/realtime";
 import { getCbdDeliveryFee, hasFreeCbdDelivery } from "../utils/deliveryPricing";
+
+function itemAvailability(item) {
+  if (item?.availabilityStatus === "unavailable") return "unavailable";
+  if (item?.availabilityStatus === "available" || (item?.confirmedQuantity != null && item.confirmedQuantity === item.quantity)) return "available";
+  return "pending";
+}
 
 export default function StockRequest() {
   const { id } = useParams();
@@ -35,6 +42,7 @@ export default function StockRequest() {
   const [submitting, setSubmitting] = useState(false);
   const [saveAddress, setSaveAddress] = useState(false);
   const [recheckBusy, setRecheckBusy] = useState(false);
+  const [decisionSubmitting, setDecisionSubmitting] = useState("");
   const [refreshError, setRefreshError] = useState("");
   const [lastRefresh, setLastRefresh] = useState(null);
 
@@ -72,7 +80,7 @@ export default function StockRequest() {
   }, [id, user?.id]);
 
   useEffect(() => {
-    if (!request || !["checking", "partial"].includes(request.status)) return undefined;
+    if (!request || !["checking", "partial", "customer_action"].includes(request.status)) return undefined;
 
     let intervalId = null;
 
@@ -107,6 +115,17 @@ export default function StockRequest() {
     };
   }, [request?.status, id, user?.id, contact]);
 
+  // The store updates the request live: refresh when it tells us this one changed.
+  useEffect(() => {
+    const socket = connectRealtime();
+    const refreshForRequest = (event) => {
+      if (String(event?.id || "") === String(id)) refreshRequestDetails();
+    };
+    socket.on("order-details-updated", refreshForRequest);
+    socket.on("order-status-updated", refreshForRequest);
+    return () => socket.disconnect();
+  }, [id, user?.id, contact]);
+
   const routes = settings.deliveryRoutes || [];
   const counties = [...new Map(["Nairobi", ...(settings.deliveryCounties || []), ...routes.map((route) => route.county)].map((value) => [String(value).trim().toLowerCase(), String(value).trim()])).values()].sort();
   const selectedCounty = county.trim().toLowerCase();
@@ -117,7 +136,10 @@ export default function StockRequest() {
   const isCbd = selectedCounty === "nairobi" && String(town).trim().toLowerCase() === "nairobi cbd";
   const availableRoutes = routes.filter((route) => route.active !== false && String(route.county).trim().toLowerCase() === selectedCounty && String(route.town).trim().toLowerCase() === String(town).trim().toLowerCase());
   const selectedRoute = availableRoutes.find((route) => String(route._id) === routeId) || null;
-  const subtotal = useMemo(() => request?.items?.reduce((sum, item) => sum + Number(item.confirmedCustomerPrice || 0) * item.quantity, 0) || 0, [request]);
+  const availableItems = useMemo(() => (request?.items || []).filter((item) => itemAvailability(item) === "available"), [request]);
+  const unavailableCount = (request?.items || []).filter((item) => itemAvailability(item) === "unavailable").length;
+  const availableCount = availableItems.length;
+  const subtotal = useMemo(() => availableItems.reduce((sum, item) => sum + Number(item.confirmedCustomerPrice || 0) * item.quantity, 0), [availableItems]);
   const isPickup = fulfilment === "pickup";
   const deliveryFee = isPickup ? 0 : isCbd ? getCbdDeliveryFee(subtotal, settings) : Number(selectedRoute?.fee || 0);
   const total = subtotal + deliveryFee;
@@ -150,12 +172,27 @@ export default function StockRequest() {
     setRouteId(saved.routeId || "");
   }, [user?.id]);
 
+  async function submitDecision(decision) {
+    setDecisionSubmitting(decision);
+    setError("");
+    try {
+      const response = await api.post(`/stock-requests/${id}/decision`, { decision, ...(user ? {} : { contact: contact.trim() }) });
+      setRequest(response.data);
+      setLastRefresh(new Date());
+    } catch (requestError) {
+      setError(requestError.response?.data?.message || "Your choice could not be saved.");
+    } finally {
+      setDecisionSubmitting("");
+    }
+  }
+
   async function askFreshQuote() {
     setRecheckBusy(true);
     setError("");
     try {
-      await api.post(`/stock-requests/${id}/recheck`, user ? {} : { contact: contact.trim() });
-      await refreshRequestDetails();
+      const response = await api.post(`/stock-requests/${id}/request-refresh`, user ? {} : { contact: contact.trim() });
+      setRequest(response.data);
+      setLastRefresh(new Date());
     } catch (requestError) {
       setError(requestError.response?.data?.message || "We could not ask for a fresh quote. Please message Azard Stores.");
     } finally {
@@ -243,7 +280,7 @@ export default function StockRequest() {
       };
       const response = await api.post("/orders", {
         stockRequestId: request._id,
-        items: request.items.map((item) => ({
+        items: availableItems.map((item) => ({
           productId: item.product,
           variantId: item.variantId || undefined,
           quantity: item.quantity,
@@ -285,10 +322,11 @@ export default function StockRequest() {
     }
   }
 
-  const live = ["checking", "partial"].includes(request?.status);
-  const canAskFresh = Boolean(request) && !quoteActive && (["expired", "released"].includes(request.status) || request.status === "quoted");
-  const statusTitle = !request ? "" : request.status === "checking" ? "Checking availability" : request.status === "partial" ? "Confirming the remaining items" : request.status === "quoted" ? (quoteActive ? "Confirmed and ready" : "Quote expired") : request.status === "converted" ? "Order placed" : request.status === "cancelled" ? "Request cancelled" : "Stock hold released";
-  const statusNote = !request ? "" : request.status === "checking" ? "We are confirming each item and its price. This page updates by itself, usually within 2 business hours." : request.status === "partial" ? "We are confirming availability and prices for the remaining items." : quoteActive ? `Prices are held until ${new Date(request.quoteExpiresAt).toLocaleString("en-KE", { weekday: "short", hour: "numeric", minute: "2-digit" })}.` : "This quote is no longer active. Message us and we will check again.";
+  const live = ["checking", "partial", "customer_action"].includes(request?.status);
+  const canAskFresh = Boolean(request) && request.status === "expired" && !request.quoteRefreshRequestedAt;
+  const freshAsked = Boolean(request) && request.status === "expired" && Boolean(request.quoteRefreshRequestedAt);
+  const statusTitle = !request ? "" : request.status === "checking" ? "Checking availability" : request.status === "partial" ? "Confirming the remaining items" : request.status === "customer_action" ? "Your choice needed" : request.status === "quoted" ? (quoteActive ? "Confirmed and ready" : "Quote expired") : request.status === "converted" ? "Order placed" : request.status === "cancelled" ? "Request cancelled" : "Stock hold released";
+  const statusNote = !request ? "" : request.status === "checking" ? "We are confirming each item and its price. This page updates by itself, usually within 2 business hours." : request.status === "partial" ? "We are confirming availability and prices for the remaining items." : request.status === "customer_action" ? `${availableCount} item${availableCount === 1 ? "" : "s"} available and ${unavailableCount} unavailable. Continue with the available ones, or cancel the request.` : quoteActive ? `Prices are held until ${new Date(request.quoteExpiresAt).toLocaleString("en-KE", { weekday: "short", hour: "numeric", minute: "2-digit" })}.` : "This quote is no longer active. Message us and we will check again.";
   const select = "mt-1.5 h-12 w-full rounded-xl bg-mall-800 px-3 text-[15px] text-cream ring-1 ring-cream/10 focus:outline-none focus:ring-mall-accent";
   const steps = ["Request", "Availability", "Delivery", "Review", "Pay"];
   const stepNow = !request ? 0 : request.status === "converted" ? 5 : quoteActive ? (deliveryChosen ? 3 : 2) : 1;
@@ -350,13 +388,24 @@ export default function StockRequest() {
                 </p>
               ) : null}
               <ul className="mt-3 divide-y divide-cream/10 border-y border-cream/10">
-                {request.items.map((item) => (
-                  <li key={item._id} className="flex items-start justify-between gap-3 py-3 text-[15px]">
-                    <div className="min-w-0"><p className="text-cream">{item.name}</p>{item.variantName ? <p className="text-xs text-cream/50">{item.variantName}</p> : null}<p className="mt-0.5 text-xs text-cream/50">Qty {item.quantity}</p></div>
-                    {item.confirmedCustomerPrice != null ? <p className="shrink-0 font-medium text-cream">{money(Number(item.confirmedCustomerPrice) * item.quantity)}</p> : <p className="shrink-0 text-xs text-cream/50">Checking…</p>}
-                  </li>
-                ))}
+                {request.items.map((item) => {
+                  const state = itemAvailability(item);
+                  return (
+                    <li key={item._id} className="flex items-start justify-between gap-3 py-3 text-[15px]">
+                      <div className="min-w-0"><p className={state === "unavailable" ? "text-cream/50 line-through" : "text-cream"}>{item.name}</p>{item.variantName ? <p className="text-xs text-cream/50">{item.variantName}</p> : null}<p className="mt-0.5 text-xs text-cream/50">Qty {item.quantity}{state === "unavailable" ? ` · Unavailable${item.unavailableReason ? `: ${item.unavailableReason}` : ""}` : ""}</p></div>
+                      {state === "available" && item.confirmedCustomerPrice != null ? <p className="shrink-0 font-medium text-cream">{money(Number(item.confirmedCustomerPrice) * item.quantity)}</p> : state === "unavailable" ? <p className="shrink-0 text-xs text-amber-200">Unavailable</p> : <p className="shrink-0 text-xs text-cream/50">Checking…</p>}
+                    </li>
+                  );
+                })}
               </ul>
+              {request.status === "customer_action" ? (
+                <div className="mt-4 space-y-2">
+                  {availableCount > 0 ? <button type="button" disabled={Boolean(decisionSubmitting)} onClick={() => submitDecision("continue")} className="flex h-12 w-full items-center justify-center rounded-full bg-mall-accent text-sm font-semibold text-mall-900 disabled:opacity-50">{decisionSubmitting === "continue" ? "Saving…" : `Continue with ${availableCount} available item${availableCount === 1 ? "" : "s"}`}</button> : null}
+                  <button type="button" disabled={Boolean(decisionSubmitting)} onClick={() => submitDecision("cancel")} className="flex h-12 w-full items-center justify-center rounded-full text-sm font-semibold text-cream ring-1 ring-cream/15 hover:ring-mall-accent disabled:opacity-50">{decisionSubmitting === "cancel" ? "Saving…" : "Cancel the request"}</button>
+                  <p className="text-xs text-cream/55">Nothing is charged. If you continue, we recheck stock and prices before sending your quote.</p>
+                </div>
+              ) : null}
+              {freshAsked ? <p role="status" className="mt-4 text-sm text-cream/70">Fresh quote requested. Waiting for the store to recheck.</p> : null}
               {canAskFresh ? (
                 <button type="button" onClick={askFreshQuote} disabled={recheckBusy} className="mt-4 flex h-12 w-full items-center justify-center rounded-full bg-mall-accent text-sm font-semibold text-mall-900 disabled:opacity-50">
                   {recheckBusy ? "Asking…" : "Ask for a fresh quote"}

@@ -1,5 +1,5 @@
 const StockRequest = require("../models/StockRequest");
-const { expireLinkedStockOrder } = require("./stockRequest");
+const { expireLinkedStockOrder, reconcileStockRequest } = require("./stockRequest");
 
 async function expireStockRequests(now = new Date(), io = null) {
   const dueRequests = await StockRequest.find({ status: "quoted", quoteExpiresAt: { $lte: now } }).select("_id");
@@ -27,15 +27,32 @@ async function expireStockRequests(now = new Date(), io = null) {
   return expiredCount;
 }
 
+async function reconcileStockRequests(io = null) {
+  const requests = await StockRequest.find({ status: { $in: ["checking", "partial"] } }).sort({ updatedAt: 1 }).limit(1000);
+  let reconciledCount = 0;
+  for (const request of requests) {
+    if (await reconcileStockRequest(request, io)) reconciledCount += 1;
+  }
+  return reconciledCount;
+}
+
 function startStockRequestWorker(io = null) {
-  const interval = setInterval(() => expireStockRequests(new Date(), io).catch((error) => {
-    console.error("Stock request expiry worker failed:", error.message);
-  }), 60_000);
+  const interval = setInterval(() => {
+    expireStockRequests(new Date(), io).catch((error) => {
+      console.error("Stock request expiry worker failed:", error.message);
+    });
+    reconcileStockRequests(io).catch((error) => {
+      console.error("Stock request reconciliation worker failed:", error.message);
+    });
+  }, 60_000);
   interval.unref?.();
   expireStockRequests(new Date(), io).catch((error) => {
     console.error("Stock request expiry worker failed:", error.message);
   });
+  reconcileStockRequests(io).catch((error) => {
+    console.error("Stock request reconciliation worker failed:", error.message);
+  });
   return interval;
 }
 
-module.exports = { expireStockRequests, startStockRequestWorker };
+module.exports = { expireStockRequests, reconcileStockRequests, startStockRequestWorker };
