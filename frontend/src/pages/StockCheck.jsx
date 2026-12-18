@@ -83,6 +83,10 @@ export default function StockCheck() {
           return;
         }
       }
+      if (response.data.accountCreated) {
+        navigate(`/finish-account?o=${createdStockRequest._id}`, { replace: true });
+        return;
+      }
       navigate(`/dashboard?o=${createdStockRequest._id}#orders`, { replace: true, state: { submittedStockRequest: createdStockRequest } });
     } catch (requestError) {
       setError(requestError.response?.data?.message || "The stock check could not be submitted.");

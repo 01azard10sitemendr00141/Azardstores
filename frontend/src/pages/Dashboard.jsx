@@ -17,7 +17,6 @@ import DeliveryIssuePanel from "../components/DeliveryIssuePanel";
 import PaymentFailurePanel from "../components/PaymentFailurePanel";
 import ReturnRequestForm from "../components/ReturnRequestForm";
 import CustomerCancellationForm from "../components/CustomerCancellationForm";
-import AccountSetupPanel from "../components/AccountSetupPanel";
 import { customerOrderEvents, customerRequestStatus, getCustomerOrderMessage, getCustomerPaymentSummary, getCustomerReturnMessage, orderEventLabel, orderEventNote, storeBalanceCreditAmount } from "../utils/orderEventDisplay";
 import { isReturnWindowOpen } from "../utils/returnWindow";
 import AddEmailCard from "../components/AddEmailCard";
@@ -1284,22 +1283,7 @@ export default function Dashboard() {
 
   if (!user) return <Navigate to="/login" state={{ from: location }} replace />;
 
-  if (user.accountSetupStage && user.accountSetupStage !== "complete") return (
-    <div className="min-h-screen bg-mall-900">
-      <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6 sm:py-12">
-        <header className="mb-6 border-b border-cream/10 pb-5">
-          <p className="font-mono-tag text-[10px] uppercase tracking-widest text-mall-orange">Order received</p>
-          <h1 className="mt-1 font-display text-3xl text-cream">Your order is in progress</h1>
-          <p className="mt-2 text-sm text-cream/50">I’ve saved your order and I’m checking item availability. Finish securing your account to continue when the confirmed quote is ready.</p>
-        </header>
-        <section className="rounded-2xl border border-cream/10 bg-mall-800/40 px-4 sm:px-6">
-          <h2 className="pt-4 font-display text-xl text-cream">My Orders</h2>
-          <OrdersTab />
-        </section>
-        <AccountSetupPanel />
-      </div>
-    </div>
-  );
+  if (user.accountSetupStage && user.accountSetupStage !== "complete") return <Navigate to={`/finish-account${new URLSearchParams(location.search).get("o") ? `?o=${new URLSearchParams(location.search).get("o")}` : ""}`} replace />;
 
   // The Orders tab is its own app screen: no account header or side menu.
   if (activeTab === "orders") return <div className="min-h-screen bg-mall-900"><OrdersTab /></div>;

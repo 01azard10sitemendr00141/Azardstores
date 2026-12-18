@@ -12,6 +12,7 @@ const Shop = lazy(() => import("./pages/Shop"));
 const Product = lazy(() => import("./pages/Product"));
 const Search = lazy(() => import("./pages/Search"));
 const Cart = lazy(() => import("./pages/Cart"));
+const AccountSetup = lazy(() => import("./pages/AccountSetup"));
 const StockCheck = lazy(() => import("./pages/StockCheck"));
 const StockRequest = lazy(() => import("./pages/StockRequest"));
 const OrderSuccess = lazy(() => import("./pages/OrderSuccess"));
@@ -100,6 +101,7 @@ export default function App() {
         <Route path="/categories/:category/subcategories/:name" element={<AttributeProducts attribute="subcategory" parentAttribute="category" label="Subcategory" />} />
         <Route path="/collection/:name" element={<LegacyTaxonomyRoute toPrefix="/categories" />} />
         <Route path="/cart" element={<Cart />} />
+        <Route path="/finish-account" element={<AccountSetup />} />
         <Route path="/stock-check" element={<StockCheck />} />
         <Route path="/stock-request/:id" element={<StockRequest />} />
         <Route path="/checkout" element={<Navigate to="/cart" replace />} />

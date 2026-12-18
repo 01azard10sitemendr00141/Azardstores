@@ -42,6 +42,7 @@ const DETAIL_TITLES = [
   ["/brand", "Brand"],
   ["/search", "Search"],
   ["/checkout", "Checkout"],
+  ["/finish-account", "Your account"],
   ["/stock-check", "Stock check"],
   ["/stock-request", "Your request"],
   ["/order-success", "Order placed"],
@@ -178,7 +179,7 @@ function TopBar({ tabs, current }) {
 }
 
 // Steps of a purchase or a check: just the title and the bell, nothing to wander off to.
-const FLOW_PREFIXES = ["/checkout", "/payment", "/order-success", "/stock-check", "/stock-request", "/verify-email", "/track-order"];
+const FLOW_PREFIXES = ["/checkout", "/payment", "/order-success", "/stock-check", "/finish-account", "/stock-request", "/verify-email", "/track-order"];
 
 function CartLink() {
   const { totalItems: cartCount } = useCart();

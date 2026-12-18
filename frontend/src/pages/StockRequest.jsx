@@ -420,7 +420,7 @@ export default function StockRequest() {
             </section>
 
             {quoteActive && !accountSetupComplete ? (
-              <p className="mt-7 text-sm leading-relaxed text-cream/70">Your quote is ready. Finish setting your password and verifying your email on <Link to="/dashboard#orders" className="text-mall-accent underline">your account page</Link>, then come back to choose delivery and pay.</p>
+              <p className="mt-7 text-sm leading-relaxed text-cream/70">Your quote is ready. Finish setting your password and verifying your email on <Link to={`/finish-account?o=${id}`} className="text-mall-accent underline">the account step</Link>, then come back to choose delivery and pay.</p>
             ) : null}
 
             {quoteActive && accountSetupComplete ? (

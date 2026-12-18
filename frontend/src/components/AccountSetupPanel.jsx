@@ -77,7 +77,7 @@ export default function AccountSetupPanel() {
   const needsPassword = user?.accountSetupStage === "password_required";
 
   return (
-    <section className="mt-6 rounded-2xl border border-mall-accent/25 bg-mall-accent/5 p-5 sm:p-6">
+    <section className="mt-8">
       <div className="mb-4 flex items-start gap-3">
         {needsPassword ? <KeyRound size={19} className="mt-0.5 text-mall-accent" /> : <MailCheck size={19} className="mt-0.5 text-mall-accent" />}
         <div>
@@ -97,15 +97,15 @@ export default function AccountSetupPanel() {
           <p className="flex items-start gap-2 text-[11px] leading-relaxed text-cream/40 sm:col-span-2"><ShieldCheck size={13} className="mt-0.5 shrink-0" />Use at least 12 characters. Your account remains limited until your email code is verified.</p>
           {error && <p role="alert" className="text-xs text-red-300 sm:col-span-2">{error}</p>}
           {message && <p role="status" className="text-xs text-emerald-200 sm:col-span-2">{message}</p>}
-          <button type="submit" disabled={busy || !password || !confirmPassword} className="min-h-11 rounded-xl bg-mall-orange px-4 text-sm font-semibold text-mall-900 disabled:opacity-50 sm:col-span-2">{busy ? "Securing account…" : "Set password and send verification code"}</button>
+          <button type="submit" disabled={busy || !password || !confirmPassword} className="min-h-11 rounded-full bg-mall-accent px-5 text-sm font-semibold text-mall-900 disabled:opacity-50 sm:col-span-2">{busy ? "Securing account…" : "Set password and send verification code"}</button>
         </form>
       ) : (
         <form onSubmit={verifyEmail} className="grid gap-3 sm:grid-cols-[1fr_auto]">
           <label className="text-xs text-cream/60 sm:col-span-2">6-digit email code<input required inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={code} onChange={(event) => setCode(event.target.value.replace(/\D/g, ""))} className="mt-1.5 min-h-11 w-full rounded-xl border border-cream/10 bg-mall-900 px-3 text-sm tracking-[0.3em] text-cream" /></label>
           {error && <p role="alert" className="text-xs text-red-300 sm:col-span-2">{error}</p>}
           {message && <p role="status" className="text-xs text-emerald-200 sm:col-span-2">{message}</p>}
-          <button type="submit" disabled={busy || code.length !== 6} className="min-h-11 rounded-xl bg-mall-orange px-4 text-sm font-semibold text-mall-900 disabled:opacity-50">{busy ? "Verifying…" : "Verify email and unlock account"}</button>
-          <button type="button" onClick={sendCode} disabled={busy} className="min-h-11 rounded-xl border border-cream/15 px-4 text-xs text-cream/70 disabled:opacity-50">Send another code</button>
+          <button type="submit" disabled={busy || code.length !== 6} className="min-h-11 rounded-full bg-mall-accent px-5 text-sm font-semibold text-mall-900 disabled:opacity-50">{busy ? "Verifying…" : "Verify email and unlock account"}</button>
+          <button type="button" onClick={sendCode} disabled={busy} className="min-h-11 rounded-full border border-cream/15 px-4 text-xs text-cream/70 disabled:opacity-50">Send another code</button>
         </form>
       )}
     </section>
