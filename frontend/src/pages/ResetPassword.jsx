@@ -77,6 +77,9 @@ export default function ResetPassword() {
               </button>
             }
           />
+          <p className={`-mt-2 mb-4 text-xs ${password.length >= 12 ? "text-emerald-300" : "text-cream/55"}`} aria-live="polite">
+            {password.length >= 12 ? "Long enough." : `Use at least 12 characters (${password.length} so far). A few words joined together works well.`}
+          </p>
           <AuthInput
             id="reset-password-confirm"
             name="confirm-password"
