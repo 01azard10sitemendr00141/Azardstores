@@ -265,6 +265,8 @@ router.post("/", optionalAuth, async (req, res, next) => {
       ...request.toObject(),
       orderId: order._id,
       accountCreated: Boolean(createdUser),
+      // Cross-site browsers (previews, some phones) don't send the cookie, so hand back the session token too.
+      token: createdUser ? signAuthToken(createdUser) : undefined,
       user: createdUser ? {
         id: createdUser._id,
         name: createdUser.name,
