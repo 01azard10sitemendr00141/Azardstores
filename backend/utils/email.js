@@ -1,6 +1,7 @@
 const nodemailer = require("nodemailer");
 const crypto = require("crypto");
 const EmailOutbox = require("../models/EmailOutbox");
+const { isEmailConfigured, brevoSender } = require("../config/verification");
 
 function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]));
@@ -47,10 +48,31 @@ function getTransporter() {
   });
 }
 
-async function sendEmail({ to, subject, html, text }) {
-  if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS) {
-    throw new Error("Email delivery is not configured. Set EMAIL_USER and EMAIL_PASS before sending.");
+// Brevo's HTTPS API: not affected by blocked SMTP ports.
+async function sendViaBrevo({ to, subject, html, text }) {
+  const response = await fetch("https://api.brevo.com/v3/smtp/email", {
+    method: "POST",
+    headers: { "api-key": process.env.BREVO_API_KEY, "content-type": "application/json", accept: "application/json" },
+    body: JSON.stringify({
+      sender: { name: "Azard Stores", email: brevoSender() },
+      to: [{ email: to }],
+      subject,
+      htmlContent: html,
+      textContent: text || htmlToText(html),
+    }),
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!response.ok) {
+    const detail = await response.text().catch(() => "");
+    throw new Error(`Brevo rejected the email (${response.status}): ${detail.slice(0, 300)}`);
   }
+}
+
+async function sendEmail({ to, subject, html, text }) {
+  if (!isEmailConfigured()) {
+    throw new Error("Email delivery is not configured. Set BREVO_API_KEY (or EMAIL_USER and EMAIL_PASS) before sending.");
+  }
+  if (process.env.BREVO_API_KEY) return sendViaBrevo({ to, subject, html, text });
 
   const transporter = getTransporter();
   await transporter.sendMail({
