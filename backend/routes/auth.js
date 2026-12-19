@@ -171,6 +171,133 @@ router.post(
 );
 
 // POST /api/auth/login - phone or email, plus password.
+// ---- Email/phone first sign-in -------------------------------------------------
+// Step 1 (identify): tells the app what to ask next for this email or phone:
+//   "password" - finished account, "setup" - account made automatically from a
+//   request but never finished, "new" - no account yet.
+function maskEmail(email) {
+  const [name = "", domain = ""] = String(email || "").split("@");
+  return name ? `${name[0]}${"*".repeat(Math.max(2, Math.min(name.length - 1, 5)))}@${domain}` : "";
+}
+
+async function findAccountsFor(identifier) {
+  const filter = identifier.type === "email" ? { email: exactEmailRegex(identifier.value) } : { phone: identifier.value };
+  return User.find(filter).select("email accountSetupStage").limit(2);
+}
+
+const accountIsPending = (user) => Boolean(user.accountSetupStage && user.accountSetupStage !== "complete");
+
+router.post("/identify", authLimiter, async (req, res, next) => {
+  try {
+    const identifier = parseIdentifier(req.body.identifier);
+    if (!identifier) return res.status(400).json({ message: "Enter a valid email address or Kenyan mobile number" });
+    const users = await findAccountsFor(identifier);
+    if (users.length > 1) return res.status(409).json({ message: "This contact is linked to more than one account. Contact Azard Stores to fix it." });
+    const user = users[0];
+    if (!user) return res.json({ state: "new", type: identifier.type });
+    if (accountIsPending(user)) {
+      return res.json({
+        state: "setup",
+        type: identifier.type,
+        maskedEmail: maskEmail(user.email),
+        canEmailCode: Boolean(user.email) && isEmailVerificationLive(),
+      });
+    }
+    res.json({ state: "password", type: identifier.type });
+  } catch (err) { next(err); }
+});
+
+// Step 2 for unfinished accounts: email a 6-digit code to the address on the account.
+router.post("/setup-account/send", authLimiter, async (req, res, next) => {
+  try {
+    const identifier = parseIdentifier(req.body.identifier);
+    if (!identifier) return res.status(400).json({ message: "Enter a valid email address or Kenyan mobile number" });
+    const filter = identifier.type === "email" ? { email: exactEmailRegex(identifier.value) } : { phone: identifier.value };
+    const users = await User.find(filter).select("+checkoutEmailOtpSentAt").limit(2);
+    const user = users.length === 1 ? users[0] : null;
+    // Same answer whether or not the account exists or needs a code.
+    if (!user || !accountIsPending(user)) return res.json({ sent: true });
+    if (!user.email || !isEmailVerificationLive()) {
+      return res.status(503).json({ message: "We can't email a code right now. Message Azard Stores on WhatsApp and we will help you." });
+    }
+    const now = Date.now();
+    if (user.checkoutEmailOtpSentAt && now - user.checkoutEmailOtpSentAt.getTime() < 60_000) {
+      return res.status(429).json({ message: "Please wait a minute before requesting another code." });
+    }
+    const code = String(crypto.randomInt(0, 1_000_000)).padStart(6, "0");
+    user.checkoutEmailOtpHash = digestOtp(code);
+    user.checkoutEmailOtpExpires = now + 10 * 60 * 1000;
+    user.checkoutEmailOtpAttempts = 0;
+    user.checkoutEmailOtpSentAt = now;
+    await user.save();
+    try {
+      await sendCheckoutEmailCode(user.email, code);
+    } catch (err) {
+      user.checkoutEmailOtpHash = undefined;
+      user.checkoutEmailOtpExpires = undefined;
+      user.checkoutEmailOtpSentAt = undefined;
+      await user.save();
+      console.error("Failed to send account setup code:", err.message);
+      return res.status(502).json({ message: "We couldn't send your code. Please try again shortly." });
+    }
+    res.json({ sent: true, maskedEmail: maskEmail(user.email) });
+  } catch (err) { next(err); }
+});
+
+// Step 3: the emailed code proves the email, so the customer can now choose a password and is signed in.
+router.post(
+  "/setup-account/verify",
+  authLimiter,
+  [
+    body("code").matches(/^\d{6}$/).withMessage("Enter the 6-digit code from your email"),
+    body("password").custom(isValidPassword).withMessage(PASSWORD_POLICY_MESSAGE),
+  ],
+  async (req, res, next) => {
+    try {
+      const errors = validationResult(req);
+      if (!errors.isEmpty()) return res.status(400).json({ message: errors.array()[0].msg });
+      const identifier = parseIdentifier(req.body.identifier);
+      if (!identifier) return res.status(400).json({ message: "Enter a valid email address or Kenyan mobile number" });
+      const filter = identifier.type === "email" ? { email: exactEmailRegex(identifier.value) } : { phone: identifier.value };
+      const users = await User.find(filter).select("+password +tokenVersion +checkoutEmailOtpHash +checkoutEmailOtpExpires +checkoutEmailOtpAttempts").limit(2);
+      const user = users.length === 1 ? users[0] : null;
+      const expired = { message: "That code has expired. Request a new one." };
+      if (!user || !accountIsPending(user) || !user.checkoutEmailOtpHash || !user.checkoutEmailOtpExpires || user.checkoutEmailOtpExpires.getTime() <= Date.now()) {
+        return res.status(400).json(expired);
+      }
+      if (user.checkoutEmailOtpAttempts >= 5) {
+        user.checkoutEmailOtpHash = undefined;
+        user.checkoutEmailOtpExpires = undefined;
+        user.checkoutEmailOtpAttempts = 0;
+        await user.save();
+        return res.status(429).json({ message: "Too many incorrect attempts. Request a new code." });
+      }
+      if (!verifyOtp(req.body.code, user.checkoutEmailOtpHash)) {
+        user.checkoutEmailOtpAttempts += 1;
+        const attemptsLeft = Math.max(0, 5 - user.checkoutEmailOtpAttempts);
+        if (!attemptsLeft) { user.checkoutEmailOtpHash = undefined; user.checkoutEmailOtpExpires = undefined; }
+        await user.save();
+        return res.status(attemptsLeft ? 400 : 429).json({
+          message: attemptsLeft ? `Incorrect code. ${attemptsLeft} attempt${attemptsLeft === 1 ? "" : "s"} remaining.` : "Too many incorrect attempts. Request a new code.",
+        });
+      }
+      user.password = req.body.password;
+      user.accountSetupStage = "complete";
+      user.isEmailVerified = true;
+      user.checkoutEmailOtpHash = undefined;
+      user.checkoutEmailOtpExpires = undefined;
+      user.checkoutEmailOtpAttempts = 0;
+      user.checkoutEmailOtpSentAt = undefined;
+      user.lastLoginAt = new Date();
+      await user.save();
+      const token = signAuthToken(user);
+      setAuthCookie(res, token);
+      res.json({ token, user: sanitizeUser(user) });
+      Promise.resolve().then(() => linkVerifiedGuestOrders(user, req.app.get("io"))).catch((e) => console.error("Post-setup reconciliation failed:", e.message));
+    } catch (err) { next(err); }
+  }
+);
+
 // Body: { identifier, password } (older clients may still send { email, password }).
 router.post(
   "/login",

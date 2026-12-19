@@ -242,6 +242,18 @@ export function AuthProvider({ children }) {
     setAuthError("");
   }
 
+  // Used after the emailed-code step, which signs the customer in without the password form.
+  function startSession(token, signedInUser) {
+    const guestWishlist = user ? [] : getWishlist();
+    if (user) clearLocalWishlistWithoutSync();
+    setSessionToken(token);
+    activeWishlistUserId.current = String(signedInUser._id || signedInUser.id);
+    setUser(signedInUser);
+    pendingWishlistImport.current = { userId: activeWishlistUserId.current, slugs: guestWishlist };
+    setAuthError("");
+    return signedInUser;
+  }
+
   function updateSessionToken(token) {
     if (typeof token !== "string" || !token) return;
     setSessionToken(token);
@@ -259,7 +271,7 @@ export function AuthProvider({ children }) {
   }
 
   return (
-    <AuthContext.Provider value={{ user, loading, authError, retryAuth: loadCurrentUser, login, loginWithGoogle, signup, logout, refreshUser, updateCurrentUser, updateSessionToken, wishlistSlugs, wishlistLoading, wishlistError, retryWishlist: retryAccountWishlist }}>
+    <AuthContext.Provider value={{ user, loading, authError, retryAuth: loadCurrentUser, login, loginWithGoogle, signup, logout, refreshUser, startSession, updateCurrentUser, updateSessionToken, wishlistSlugs, wishlistLoading, wishlistError, retryWishlist: retryAccountWishlist }}>
       {children}
     </AuthContext.Provider>
   );

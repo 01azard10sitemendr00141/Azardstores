@@ -148,7 +148,7 @@ export default function StockCheck() {
           )}
 
           {error ? <p role="alert" className="mt-4 text-sm text-red-300">{error}</p> : null}
-          {accountExists ? <Link to="/login" state={{ from: "/stock-check" }} className="mt-3 block text-sm text-mall-accent underline">Sign in to continue with this order</Link> : null}
+          {accountExists ? <Link to="/login" state={{ from: { pathname: "/stock-check" }, identifier: email.trim() || phone.trim() }} className="mt-3 block text-sm text-mall-accent underline">Continue with this email or phone to finish your account</Link> : null}
 
           <button type="submit" disabled={!canSubmit} className="mt-6 hidden h-12 w-full items-center justify-center gap-2 rounded-full bg-mall-accent text-sm font-semibold text-mall-900 disabled:opacity-50 md:flex">
             {submitting ? "Sending…" : "Send for availability check"} <ArrowRight size={15} aria-hidden="true" />
