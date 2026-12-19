@@ -163,6 +163,8 @@ router.post(
     body("items.*.quantity").isInt({ min: 1, max: 99 }).toInt().withMessage("Item quantities must be between 1 and 99"),
     body("items.*.expectedPrice").optional().isFloat({ min: 0 }).toFloat().withMessage("An item price is invalid"),
     body("stockRequestId").optional({ checkFalsy: true }).isMongoId().withMessage("A stock request ID is invalid"),
+    body("recipientName").optional({ checkFalsy: true }).trim().isLength({ max: 120 }).withMessage("Recipient name is too long"),
+    body("recipientPhone").optional({ checkFalsy: true }).trim().isLength({ max: 20 }).withMessage("Recipient phone is invalid"),
     body("channel").isIn(["cart", "whatsapp"]).withMessage("Invalid order channel"),
     body("paymentMethod").optional().isIn(["cod", "mpesa", "paystack", "store_balance"]).withMessage("Invalid payment method"),
     body("storeBalanceAmount").optional().isFloat({ min: 0 }).toFloat().withMessage("Store balance amount is invalid"),
@@ -291,6 +293,8 @@ router.post(
         }
       }
       const selectedPaymentMethod = paymentMethod || "cod";
+      const recipientInfo = { name: String(req.body.recipientName || "").trim().slice(0, 120), phone: String(req.body.recipientPhone || "").trim().slice(0, 20) };
+      const cashAtPickupZone = selectedPaymentMethod === "cod" && req.body.deliveryArea === "pickup";
       if (selectedPaymentMethod === "mpesa" && !isPaystackMpesaConfigured()) {
         const err = new Error("M-Pesa via Paystack is not enabled for checkout. Confirm that M-Pesa is active on the Paystack account and set PAYSTACK_MPESA_ENABLED=true.");
         err.statusCode = 503;
@@ -301,12 +305,12 @@ router.post(
         err.statusCode = 503;
         throw err;
       }
-      if (selectedPaymentMethod === "cod" && req.body.deliveryArea !== "nairobi-cbd") {
+      if (selectedPaymentMethod === "cod" && !["nairobi-cbd", "pickup"].includes(req.body.deliveryArea)) {
         const err = new Error("Cash on delivery is available only for Nairobi CBD orders. Parcel orders must be paid before dispatch.");
         err.statusCode = 400;
         throw err;
       }
-      if (selectedPaymentMethod === "cod" && (String(req.body.deliveryCounty || "").trim().toLowerCase() !== "nairobi" || req.body.cbdDeliveryConfirmed !== true)) {
+      if (selectedPaymentMethod === "cod" && req.body.deliveryArea !== "pickup" && (String(req.body.deliveryCounty || "").trim().toLowerCase() !== "nairobi" || req.body.cbdDeliveryConfirmed !== true)) {
         const err = new Error("Confirm a Nairobi County CBD address before choosing cash on delivery");
         err.statusCode = 400;
         throw err;
@@ -535,7 +539,8 @@ router.post(
           estimatedDays: selectedDeliveryRoute.estimatedDays,
         } : undefined;
         order.cbdDeliveryConfirmed = req.body.cbdDeliveryConfirmed === true;
-        if (req.body.deliveryArea === "pickup") order.pickup = newPickupTerms(req.body.pickupPayInFull === true, totalAmount, balanceAmount);
+        if (req.body.deliveryArea === "pickup") order.pickup = newPickupTerms(req.body.pickupPayInFull === true, totalAmount, balanceAmount, cashAtPickupZone);
+        order.recipient = recipientInfo;
         order.channel = channel;
         order.paymentMethod = selectedPaymentMethod;
         order.status = "confirmed";
@@ -579,7 +584,8 @@ router.post(
           estimatedDays: selectedDeliveryRoute.estimatedDays,
         } : undefined,
         cbdDeliveryConfirmed: req.body.cbdDeliveryConfirmed === true,
-        ...(req.body.deliveryArea === "pickup" ? { pickup: newPickupTerms(req.body.pickupPayInFull === true, totalAmount, balanceAmount) } : {}),
+        ...(req.body.deliveryArea === "pickup" ? { pickup: newPickupTerms(req.body.pickupPayInFull === true, totalAmount, balanceAmount, cashAtPickupZone) } : {}),
+        recipient: recipientInfo,
         channel,
         paymentMethod: selectedPaymentMethod,
         stockNeedsReservation: true,
@@ -1193,7 +1199,7 @@ router.put("/:id/status", protect, requirePermission("orders"), async (req, res,
       if (status === "collected" && existing.status !== "ready_for_collection") {
         return res.status(409).json({ message: "Mark the pickup order ready for collection before handing it over" });
       }
-      if (status === "collected" && balanceDueAtZone(existing) > 0) {
+      if (status === "collected" && balanceDueAtZone(existing) > 0 && !existing.pickup?.cashAtZone) {
         return res.status(409).json({ message: `Record the KSh ${balanceDueAtZone(existing).toLocaleString()} balance paid at the pickup zone before handing over the order.` });
       }
     } else if (status === "ready_for_collection" && existing.status === "confirmed") {
@@ -1228,7 +1234,7 @@ router.put("/:id/status", protect, requirePermission("orders"), async (req, res,
     const handoverNote = String(deliveryNote || "").trim().slice(0, 500);
     if (["collected", "delivered"].includes(status) && !recipientName) return res.status(400).json({ message: "Record the name of the person who received or collected the order" });
     const expectedCodCash = Math.max(0, Math.round((Number(existing.totalAmount || 0) - Number(existing.storeBalanceApplied || 0)) * 100) / 100);
-    if (status === "delivered" && codOrder && existing.paymentStatus !== "paid" && expectedCodCash > 0 && (
+    if ((status === "delivered" || (status === "collected" && pickupOrder && existing.pickup?.cashAtZone)) && codOrder && existing.paymentStatus !== "paid" && expectedCodCash > 0 && (
       codCashReceived !== true || !Number.isFinite(Number(codCashAmount)) || Math.abs(Number(codCashAmount) - expectedCodCash) > 0.009
     )) return res.status(400).json({ message: `Confirm receipt of the exact KSh ${expectedCodCash.toLocaleString()} cash due before recording this COD delivery.` });
     if (status === "cancelled" && !cancellationReason?.trim() && !existing.cancellationReason) {

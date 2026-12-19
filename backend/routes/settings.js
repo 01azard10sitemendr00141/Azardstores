@@ -32,6 +32,9 @@ router.get("/", async (req, res, next) => {
     const settings = await getOrCreateSettings();
     res.json({
       whatsappNumber: settings.whatsappNumber,
+      pickupZoneAddress: settings.pickupZoneAddress,
+      pickupZoneHours: settings.pickupZoneHours,
+      cbdDeliveryEstimate: settings.cbdDeliveryEstimate,
       contactEmail: settings.contactEmail,
       deliveryFee: settings.deliveryFee,
       freeDeliveryThreshold: settings.freeDeliveryThreshold,
@@ -66,7 +69,7 @@ router.put("/", protect, requirePermission("settings"), async (req, res, next) =
       return res.status(400).json({ message: "Settings must be submitted as an object" });
     }
     const settings = await getOrCreateSettings();
-    const { whatsappNumber, contactEmail, deliveryFee, freeDeliveryThreshold, deliveryCounties, deliveryTowns, deliveryRoutes, maintenanceMode } = req.body;
+    const { whatsappNumber, pickupZoneAddress, pickupZoneHours, cbdDeliveryEstimate, contactEmail, deliveryFee, freeDeliveryThreshold, deliveryCounties, deliveryTowns, deliveryRoutes, maintenanceMode } = req.body;
 
     let normalizedWhatsappNumber;
     if (whatsappNumber !== undefined) {
@@ -91,6 +94,11 @@ router.put("/", protect, requirePermission("settings"), async (req, res, next) =
       return res.status(400).json({ message: "Maintenance mode must be true or false" });
     }
 
+    for (const [key, value, max] of [["pickupZoneAddress", pickupZoneAddress, 500], ["pickupZoneHours", pickupZoneHours, 200], ["cbdDeliveryEstimate", cbdDeliveryEstimate, 200]]) {
+      if (value === undefined) continue;
+      if (typeof value !== "string" || value.trim().length > max) return res.status(400).json({ message: `${key} must be text of at most ${max} characters` });
+      settings[key] = value.trim();
+    }
     if (normalizedWhatsappNumber !== undefined) settings.whatsappNumber = normalizedWhatsappNumber;
     if (normalizedContactEmail !== undefined) settings.contactEmail = normalizedContactEmail;
     if (deliveryFee !== undefined) settings.deliveryFee = Number(deliveryFee);

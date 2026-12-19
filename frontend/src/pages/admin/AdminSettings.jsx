@@ -63,7 +63,7 @@ export default function AdminSettings() {
     setError("");
     setSaving(true);
     try {
-      const res = await api.put("/settings", { whatsappNumber: form.whatsappNumber, contactEmail: form.contactEmail, maintenanceMode: form.maintenanceMode });
+      const res = await api.put("/settings", { whatsappNumber: form.whatsappNumber, pickupZoneAddress: form.pickupZoneAddress || "", pickupZoneHours: form.pickupZoneHours || "", cbdDeliveryEstimate: form.cbdDeliveryEstimate || "", contactEmail: form.contactEmail, maintenanceMode: form.maintenanceMode });
       updateSettings(res.data);
       setForm(res.data);
       setSaved(true);
@@ -154,6 +154,23 @@ export default function AdminSettings() {
       </section>
 
       <form onSubmit={handleSave} className="max-w-lg space-y-5">
+        <div>
+          <label htmlFor="settings-pickup-address" className="font-mono-tag text-[9px] uppercase text-cream/40 tracking-widest block mb-1.5">Pickup zone address</label>
+          <input id="settings-pickup-address" value={form.pickupZoneAddress || ""} onChange={(e) => set("pickupZoneAddress", e.target.value)} maxLength={500} placeholder="Tom Mboya Street, Dominion Expo Centre, Nairobi" className={inputClass} />
+          <p className="text-cream/25 text-[10px] mt-1">Shown to customers who choose Pickup zone, with a map link.</p>
+        </div>
+
+        <div>
+          <label htmlFor="settings-pickup-hours" className="font-mono-tag text-[9px] uppercase text-cream/40 tracking-widest block mb-1.5">Pickup zone opening hours</label>
+          <input id="settings-pickup-hours" value={form.pickupZoneHours || ""} onChange={(e) => set("pickupZoneHours", e.target.value)} maxLength={200} placeholder="Mon to Sat, 9am to 6pm" className={inputClass} />
+        </div>
+
+        <div>
+          <label htmlFor="settings-cbd-estimate" className="font-mono-tag text-[9px] uppercase text-cream/40 tracking-widest block mb-1.5">Nairobi CBD delivery time</label>
+          <input id="settings-cbd-estimate" value={form.cbdDeliveryEstimate || ""} onChange={(e) => set("cbdDeliveryEstimate", e.target.value)} maxLength={200} placeholder="Same day, within 2 to 4 hours" className={inputClass} />
+          <p className="text-cream/25 text-[10px] mt-1">Only promise what your rider can keep. Left empty, no time is shown.</p>
+        </div>
+
         <div>
           <label htmlFor="settings-whatsapp" className="font-mono-tag text-[9px] uppercase text-cream/40 tracking-widest block mb-1.5">WhatsApp Number</label>
           <input

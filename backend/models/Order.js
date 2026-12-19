@@ -148,6 +148,8 @@ const orderSchema = new Schema(
     // Pickup zone orders only. See utils/pickup.js for the rules.
     pickup: {
       depositPercent: { type: Number, default: 50 },
+      cashAtZone: { type: Boolean, default: false },
+      collectionCode: { type: String, default: "", trim: true, maxlength: 12 },
       payInFull: { type: Boolean, default: false },
       paidAt: { type: Date, default: null },
       collectBy: { type: Date, default: null },
@@ -165,6 +167,10 @@ const orderSchema = new Schema(
       collectedAt: { type: Date, default: null },
       collectedBy: { type: Schema.Types.ObjectId, ref: "User", default: null },
       expiredAt: { type: Date, default: null },
+    },
+    recipient: {
+      name: { type: String, default: "", trim: true, maxlength: 120 },
+      phone: { type: String, default: "", trim: true, maxlength: 20 },
     },
     deliveryRoute: {
       serviceType: { type: String, enum: ["direct", "parcel"], default: "parcel" },

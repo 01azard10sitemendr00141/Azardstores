@@ -4,7 +4,7 @@ import useModalAccessibility from "../../hooks/useModalAccessibility";
 
 export default function DeliveryCompletionForm({ order, status, submitting = false, onClose, onSubmit }) {
   const dialogRef = useRef(null);
-  const [recipientName, setRecipientName] = useState("");
+  const [recipientName, setRecipientName] = useState(order.pickup?.collectionCode ? order.recipient?.name || "" : "");
   const [note, setNote] = useState("");
   const codOrder = ["cod", "cash_on_delivery", "cash on delivery"].includes(String(order.paymentMethod || "").trim().toLowerCase());
   const cashDue = codOrder && order.paymentStatus !== "paid"

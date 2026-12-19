@@ -4,6 +4,7 @@ import api from "../api/client";
 
 const STATE_TEXT = {
   awaiting_payment: "Waiting for your payment",
+  cash_at_zone: "Pay cash when you collect",
   reserved: "Reserved for you",
   due_today: "Collect today",
   overdue: "Collection time ended",
@@ -52,6 +53,9 @@ export default function PickupStatus({ order, onUpdated }) {
       </div>
       {order.pickup?.collectBy && !["collected", "expired"].includes(summary.state) && (
         <p className="mt-2 flex items-center gap-1.5 text-xs text-cream/80"><Clock size={12} /> Collect by {formatDate(order.pickup.collectBy)}</p>
+      )}
+      {order.pickup?.collectionCode && !["collected", "expired"].includes(summary.state) && (
+        <p className="mt-2 text-xs text-cream/80">Collection code: <strong className="font-mono-tag tracking-widest text-cream">{order.pickup.collectionCode}</strong>. Show it when you collect{order.recipient?.name ? `, or give it to ${order.recipient.name}` : ", or give it to the person collecting for you"}.</p>
       )}
       {summary.payOnlineNow > 0 && <p className="mt-2 text-xs text-cream/80">To pay online: {money(summary.payOnlineNow)}</p>}
       {summary.payAtZone > 0 && <p className="mt-2 text-xs text-cream/80">To pay at the pickup zone: {money(summary.payAtZone)} (cash or M-Pesa)</p>}

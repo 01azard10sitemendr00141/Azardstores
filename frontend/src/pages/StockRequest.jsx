@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate, useParams, Link } from "react-router-dom";
-import { ArrowLeft, ArrowRight, Check, Clock3, MessageCircle, RefreshCw, ShieldCheck } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, Clock3, MapPin, MessageCircle, RefreshCw, ShieldCheck } from "lucide-react";
 import api from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { useSettings } from "../context/SettingsContext";
@@ -32,6 +32,10 @@ export default function StockRequest() {
   const [fulfilment, setFulfilment] = useState(""); // "pickup" | "cbd" | "parcel"
   const [step, setStep] = useState("availability"); // availability | delivery | review | pay
   const [pickupPayInFull, setPickupPayInFull] = useState(false);
+  const [pickupCash, setPickupCash] = useState(false);
+  const [someoneElse, setSomeoneElse] = useState(false);
+  const [recipientName, setRecipientName] = useState("");
+  const [recipientPhone, setRecipientPhone] = useState("");
   const [storeBalance, setStoreBalance] = useState(Number(user?.storeBalance || 0));
   const [balanceInput, setBalanceInput] = useState("");
   const [caps, setCaps] = useState(null);
@@ -147,15 +151,17 @@ export default function StockRequest() {
   const deliveryFee = isPickup ? 0 : isCbd ? getCbdDeliveryFee(subtotal, settings) : Number(selectedRoute?.fee || 0);
   const total = subtotal + deliveryFee;
   const addressOk = address.trim().length >= 8;
+  const recipientOk = !someoneElse || (recipientName.trim().length >= 2 && recipientPhone.replace(/\D/g, "").length >= 9);
   const deliveryChosen = isPickup || (isCbd ? addressOk && cbdConfirmed : Boolean(fulfilment === "parcel" && county && town && selectedRoute && (selectedRoute.serviceType !== "direct" || addressOk)));
   // Store Balance the customer chooses to use, never more than they have or than the total.
-  const balanceApplied = user ? Math.min(Math.max(0, Number(balanceInput) || 0), storeBalance, total) : 0;
+  const cashAtZone = isPickup && pickupCash;
+  const balanceApplied = user && !cashAtZone ? Math.min(Math.max(0, Number(balanceInput) || 0), storeBalance, total) : 0;
   const amountDue = Math.max(0, total - balanceApplied);
   const storeBalanceCoversTotal = Boolean(user && total > 0 && balanceApplied >= total);
   // Pickup zone: a fixed 50% deposit reserves the order; the rest is paid at the zone.
   const pickupDeposit = Math.round(total * 50) / 100;
-  const payNow = isPickup ? (pickupPayInFull ? amountDue : Math.max(0, pickupDeposit - balanceApplied)) : (paymentMethod === "cod" ? 0 : amountDue);
-  const payAtZone = isPickup && !pickupPayInFull ? Math.max(0, amountDue - payNow) : 0;
+  const payNow = cashAtZone ? 0 : isPickup ? (pickupPayInFull ? amountDue : Math.max(0, pickupDeposit - balanceApplied)) : (paymentMethod === "cod" ? 0 : amountDue);
+  const payAtZone = cashAtZone ? amountDue : isPickup && !pickupPayInFull ? Math.max(0, amountDue - payNow) : 0;
   const needsEmailVerification = Boolean(user && caps?.email && !user.isEmailVerified);
   const money = (value) => `KSh ${Number(value || 0).toLocaleString()}`;
   const quoteActive = request?.status === "quoted" && request.quoteExpiresAt && new Date(request.quoteExpiresAt).getTime() > Date.now();
@@ -276,7 +282,7 @@ export default function StockRequest() {
     if (needsEmailVerification) return setError("Verify your email to continue.");
     if (!deliveryChosen) { setStep("delivery"); return setError("Finish choosing how you get your order."); }
     if (!isPickup && isCbd && paymentMethod === "cod" && !cbdConfirmed) return setError("Confirm that the address is inside Nairobi CBD to pay on delivery.");
-    if (!paymentMethod && !storeBalanceCoversTotal) return setError("Online payment is not available yet. Please contact Azard Stores.");
+    if (!paymentMethod && !storeBalanceCoversTotal && !cashAtZone) return setError("Online payment is not available yet. Please contact Azard Stores.");
     setSubmitting(true);
     setError("");
     try {
@@ -300,10 +306,12 @@ export default function StockRequest() {
         deliveryCounty: isPickup ? "Nairobi" : effCounty,
         deliveryTown: isPickup ? "Pickup zone" : effTown,
         deliveryRouteId: isPickup ? undefined : selectedRoute?._id,
-        pickupPayInFull: isPickup ? pickupPayInFull : undefined,
+        pickupPayInFull: isPickup ? pickupPayInFull && !pickupCash : undefined,
+        recipientName: someoneElse ? recipientName.trim() : undefined,
+        recipientPhone: someoneElse ? recipientPhone.trim() : undefined,
         expectedDeliveryFee: deliveryFee,
         cbdDeliveryConfirmed: isPickup ? false : cbdConfirmed,
-        paymentMethod: storeBalanceCoversTotal ? "store_balance" : paymentMethod || "cod",
+        paymentMethod: cashAtZone ? "cod" : storeBalanceCoversTotal ? "store_balance" : paymentMethod || "cod",
         storeBalanceAmount: balanceApplied,
         guestInfo,
       });
@@ -357,15 +365,16 @@ export default function StockRequest() {
     ...(settings.paymentMethods?.paystack ? [["paystack", "Card", "Pay securely online"]] : []),
     ...(isCbd && !isPickup ? [["cod", "Cash on delivery", "Pay the rider in Nairobi CBD"]] : []),
   ];
-  const confirmLabel = submitting ? "Placing order…" : storeBalanceCoversTotal ? "Place order" : paymentMethod === "cod" && !isPickup ? "Place order" : `Continue · ${money(payNow)} to pay`;
-  const canPlace = !submitting && !needsEmailVerification && deliveryChosen && (Boolean(paymentMethod) || storeBalanceCoversTotal);
+  const confirmLabel = submitting ? "Placing order…" : storeBalanceCoversTotal || cashAtZone ? "Place order" : paymentMethod === "cod" && !isPickup ? "Place order" : `Continue · ${money(payNow)} to pay`;
+  const canPlace = !submitting && !needsEmailVerification && deliveryChosen && recipientOk && (Boolean(paymentMethod) || storeBalanceCoversTotal || cashAtZone);
   const stepReady = quoteActive && accountSetupComplete;
   const primary = step === "availability" ? { label: "Continue to delivery", disabled: !stepReady || availableCount === 0 }
-    : step === "delivery" ? { label: "Continue to review", disabled: !deliveryChosen }
+    : step === "delivery" ? { label: "Continue to review", disabled: !deliveryChosen || !recipientOk }
     : step === "review" ? { label: "Continue to pay", disabled: needsEmailVerification }
     : { label: confirmLabel, disabled: !canPlace };
   const primaryIsSubmit = step === "pay";
   const cbdFee = getCbdDeliveryFee(subtotal, settings);
+  const pickupAddress = settings.pickupZoneAddress || "Azard Stores Pickup Zone, Nairobi";
   const deliveryLine = isPickup ? "Pickup zone (free)" : isCbd ? `Nairobi CBD · ${address.trim()}` : `${town}${county ? `, ${county}` : ""}${address.trim() ? ` · ${address.trim()}` : ""}`;
 
   return (
@@ -471,8 +480,8 @@ export default function StockRequest() {
                     <p className="mt-2 text-[17px] text-cream">How do you want to get it?</p>
                     <div role="radiogroup" aria-label="How do you want to get it?" className="mt-3 divide-y divide-cream/10 border-y border-cream/10">
                       {[
-                        ["pickup", "Pickup zone", "Free. Reserve it with 50% now, or pay in full online."],
-                        ["cbd", "Nairobi CBD delivery", `${money(cbdFee)}. Pay the rider when it arrives.`],
+                        ["pickup", "Pickup zone", "Free. Ready for collection once your order is confirmed. Pay 50% now, in full online, or cash when you collect."],
+                        ["cbd", "Nairobi CBD delivery", `${cbdFee > 0 ? money(cbdFee) : "Free"}. Pay the rider when it arrives.${settings.cbdDeliveryEstimate ? ` ${settings.cbdDeliveryEstimate}.` : ""}`],
                         ["parcel", "Parcel to another town", "Fee depends on the area. Pay online before it is sent."],
                       ].map(([value, title, note]) => (
                         <label key={value} className="flex cursor-pointer items-start gap-3 py-3.5">
@@ -484,11 +493,15 @@ export default function StockRequest() {
 
                     {isPickup ? (
                       <div className="mt-4">
-                        <p className="text-sm leading-relaxed text-cream/70">Collect it for free at the Azard Stores pickup zone. A payment reserves it for you.</p>
+                        <div className="border-l-2 border-mall-accent/60 pl-3.5 text-sm">
+                          <p className="font-medium text-cream">{pickupAddress}</p>
+                          {settings.pickupZoneHours ? <p className="mt-0.5 text-xs text-cream/70">Open: {settings.pickupZoneHours}</p> : null}
+                          <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(pickupAddress)}`} target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex items-center gap-1.5 text-xs font-semibold text-mall-accent hover:underline"><MapPin size={13} aria-hidden="true" /> Open in Maps</a>
+                        </div>
                         <div role="radiogroup" aria-label="Pickup payment" className="mt-3 divide-y divide-cream/10 border-y border-cream/10">
-                          {[[false, `Pay 50% deposit · ${money(pickupDeposit)}`, "Collect within 3 days and pay the rest at the pickup zone."], [true, `Pay in full · ${money(total)}`, "Collect within 7 days. You can ask once for 3 more days."]].map(([full, title, note]) => (
-                            <label key={String(full)} className="flex cursor-pointer items-start gap-3 py-3">
-                              <input type="radio" name="pickup-payment" checked={pickupPayInFull === full} onChange={() => setPickupPayInFull(full)} className="mt-1 h-4 w-4 accent-[#1683FF]" />
+                          {[["deposit", `Pay 50% deposit · ${money(pickupDeposit)}`, "Reserves it. Collect within 3 days and pay the rest at the pickup zone."], ["full", `Pay in full · ${money(total)}`, "Reserves it. Collect within 7 days. You can ask once for 3 more days."], ["cash", `Pay cash at the pickup zone · ${money(total)}`, "Nothing to pay now. We do not hold the item until you collect, so it may sell out."]].map(([mode, title, note]) => (
+                            <label key={mode} className="flex cursor-pointer items-start gap-3 py-3">
+                              <input type="radio" name="pickup-payment" checked={mode === "cash" ? pickupCash : !pickupCash && (mode === "full") === pickupPayInFull} onChange={() => { setPickupCash(mode === "cash"); setPickupPayInFull(mode === "full"); }} className="mt-1 h-4 w-4 accent-[#1683FF]" />
                               <span><span className="block text-[15px] text-cream">{title}</span><span className="block text-xs text-cream/60">{note}</span></span>
                             </label>
                           ))}
@@ -521,6 +534,18 @@ export default function StockRequest() {
                         {user ? <label className="flex items-start gap-3 text-sm text-cream/80"><input type="checkbox" checked={saveAddress} onChange={(event) => setSaveAddress(event.target.checked)} className="mt-1 h-4 w-4 accent-[#1683FF]" />Save this address to my account.</label> : null}
                       </div>
                     ) : null}
+                    {fulfilment ? (
+                      <div className="mt-5">
+                        <label className="flex items-start gap-3 text-sm text-cream/80"><input type="checkbox" checked={someoneElse} onChange={(event) => setSomeoneElse(event.target.checked)} className="mt-1 h-4 w-4 accent-[#1683FF]" />Someone else will {isPickup ? "collect" : "receive"} it.</label>
+                        {someoneElse ? (
+                          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                            <label className="text-xs text-cream/60">Their name<input required value={recipientName} onChange={(event) => setRecipientName(event.target.value)} maxLength={120} autoComplete="off" className={select} /></label>
+                            <label className="text-xs text-cream/60">Their phone<input required inputMode="tel" value={recipientPhone} onChange={(event) => setRecipientPhone(event.target.value)} maxLength={20} placeholder="07XX XXX XXX" autoComplete="off" className={select} /></label>
+                            {isPickup ? <p className="text-xs text-cream/55 sm:col-span-2">You get a collection code on your order. Share it with them to collect.</p> : null}
+                          </div>
+                        ) : null}
+                      </div>
+                    ) : null}
                   </section>
                 ) : null}
 
@@ -535,7 +560,7 @@ export default function StockRequest() {
                         </li>
                       ))}
                     </ul>
-                    <div className="mt-3 flex items-start justify-between gap-3 text-sm"><p className="text-cream/70">{deliveryLine}</p><button type="button" onClick={() => goTo("delivery")} className="shrink-0 text-mall-accent hover:underline">Change</button></div>
+                    <div className="mt-3 flex items-start justify-between gap-3 text-sm"><p className="text-cream/70">{deliveryLine}{someoneElse ? ` · for ${recipientName.trim()} (${recipientPhone.trim()})` : ""}</p><button type="button" onClick={() => goTo("delivery")} className="shrink-0 text-mall-accent hover:underline">Change</button></div>
 
                     {needsEmailVerification ? (
                       <div className="mt-5 border-l-2 border-mall-accent pl-4">
@@ -554,7 +579,7 @@ export default function StockRequest() {
                       </div>
                     ) : null}
 
-                    {user && storeBalance > 0 ? (
+                    {user && storeBalance > 0 && !cashAtZone ? (
                       <div className="mt-5">
                         <label className="block text-sm text-cream/80" htmlFor="use-balance">Use Store Balance <span className="text-cream/50">({money(storeBalance)} available)</span></label>
                         <div className="mt-1.5 flex gap-2">
@@ -578,10 +603,12 @@ export default function StockRequest() {
                     <h2 id="ch-pay" className="font-mono-tag text-[11px] uppercase tracking-widest text-mall-accent">Pay</h2>
                     <dl className="mt-3 space-y-2 text-[15px]">
                       <div className="flex items-baseline justify-between gap-4"><dt className="text-cream/70">Total</dt><dd className="font-display text-2xl text-cream">{money(total)}</dd></div>
-                      <div className="flex justify-between gap-4"><dt className="text-cream/70">{paymentMethod === "cod" && !isPickup ? "Pay the rider" : "Pay now"}</dt><dd className="text-cream">{money(paymentMethod === "cod" && !isPickup ? amountDue : payNow)}</dd></div>
+                      <div className="flex justify-between gap-4"><dt className="text-cream/70">{paymentMethod === "cod" && !isPickup ? "Pay the rider" : cashAtZone ? "Pay online now" : "Pay now"}</dt><dd className="text-cream">{money(paymentMethod === "cod" && !isPickup ? amountDue : payNow)}</dd></div>
                       {payAtZone > 0 ? <div className="flex justify-between gap-4 text-sm"><dt className="text-cream/70">Pay at the pickup zone</dt><dd className="text-cream">{money(payAtZone)}</dd></div> : null}
                     </dl>
-                    {storeBalanceCoversTotal ? (
+                    {cashAtZone ? (
+                      <p className="mt-5 text-sm leading-relaxed text-cream/70">Nothing to pay online. Pay {money(total)} in cash at the pickup zone when you collect. Your order page shows a collection code to bring with you. We do not hold the item until you collect.</p>
+                    ) : storeBalanceCoversTotal ? (
                       <p className="mt-5 text-sm leading-relaxed text-cream/70">Your Store Balance covers this order. Nothing else to pay.</p>
                     ) : methods.length ? (
                       <div role="radiogroup" aria-label="Payment method" className="mt-5 divide-y divide-cream/10 border-y border-cream/10">
