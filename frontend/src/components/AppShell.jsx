@@ -24,8 +24,10 @@ function startsWithAny(path, prefixes) {
 }
 
 // Which tab a page belongs to.
-export function activeTab(path) {
+export function activeTab(path, hash = "") {
   if (startsWithAny(path, ["/cart", "/checkout", "/stock-check", "/stock-request", "/payment"])) return "cart";
+  // The account pages (billing, saved items, settings) live on /dashboard too.
+  if (path === "/dashboard" && ["#billing", "#wishlist", "#settings"].includes(hash)) return "account";
   if (startsWithAny(path, ["/dashboard", "/order-success", "/track-order"])) return "orders";
   if (startsWithAny(path, ["/account", "/wishlist"])) return "account";
   if (startsWithAny(path, ["/directory", "/floor", "/shop", "/categories", "/subcategory", "/brand"])) return "mall";
@@ -266,7 +268,7 @@ export default function AppShell({ children, footer }) {
   const { pathname, search, hash } = useLocation();
   const tabs = useTabs();
   const isPhone = useIsPhone();
-  const current = activeTab(pathname);
+  const current = activeTab(pathname, hash);
   // On a phone, an open order is its own page: the top bar gives way to a back arrow.
   const orderOpen = isPhone && pathname === "/dashboard" && new URLSearchParams(search).has("o") && (hash === "" || hash === "#orders");
   const title = orderOpen ? "Your order" : detailTitle(pathname);
