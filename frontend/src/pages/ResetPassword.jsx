@@ -23,7 +23,7 @@ export default function ResetPassword() {
     e.preventDefault();
     setError("");
     if (!token) { setError("This reset link is invalid or has expired."); return; }
-    if (!isValidPassword(password)) { setError("Use a password with at least 12 characters and no more than 72 UTF-8 bytes."); return; }
+    if (!isValidPassword(password)) { setError("Use a password with at least 8 characters and no more than 72 UTF-8 bytes."); return; }
     if (password !== confirmPassword) { setError("Passwords do not match"); return; }
     setLoading(true);
     try {
@@ -68,8 +68,8 @@ export default function ResetPassword() {
             type={showPw ? "text" : "password"}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            placeholder="At least 12 characters"
-            minLength={12}
+            placeholder="At least 8 characters"
+            minLength={8}
             maxLength={72}
             suffix={
               <button type="button" onClick={() => setShowPw((s) => !s)} className="text-cream/30 hover:text-cream transition shrink-0">
@@ -77,8 +77,8 @@ export default function ResetPassword() {
               </button>
             }
           />
-          <p className={`-mt-2 mb-4 text-xs ${password.length >= 12 ? "text-emerald-300" : "text-cream/55"}`} aria-live="polite">
-            {password.length >= 12 ? "Long enough." : `Use at least 12 characters (${password.length} so far). A few words joined together works well.`}
+          <p className={`-mt-2 mb-4 text-xs ${password.length >= 8 ? "text-emerald-300" : "text-cream/55"}`} aria-live="polite">
+            {password.length >= 8 ? "Long enough." : `Use at least 8 characters (${password.length} so far). A few words joined together works well.`}
           </p>
           <AuthInput
             id="reset-password-confirm"
@@ -89,7 +89,7 @@ export default function ResetPassword() {
             value={confirmPassword}
             onChange={(e) => setConfirmPassword(e.target.value)}
             placeholder="Re-enter password"
-            minLength={12}
+            minLength={8}
             maxLength={72}
           />
           {error && <p className="text-red-400 text-xs mb-4 mt-1">{error}</p>}

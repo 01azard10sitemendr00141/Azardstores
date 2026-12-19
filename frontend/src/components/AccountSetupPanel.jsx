@@ -31,7 +31,7 @@ export default function AccountSetupPanel() {
     setError("");
     setMessage("");
     if (!isValidPassword(password)) {
-      setError("Use a password with at least 12 characters and no more than 72 UTF-8 bytes.");
+      setError("Use a password with at least 8 characters and no more than 72 UTF-8 bytes.");
       return;
     }
     if (password !== confirmPassword) {
@@ -92,9 +92,9 @@ export default function AccountSetupPanel() {
 
       {needsPassword ? (
         <form onSubmit={savePassword} className="grid gap-3 sm:grid-cols-2">
-          <label className="text-xs text-cream/60">Create password<input required type="password" autoComplete="new-password" minLength={12} maxLength={72} value={password} onChange={(event) => setPassword(event.target.value)} className="mt-1.5 min-h-11 w-full rounded-xl border border-cream/10 bg-mall-900 px-3 text-sm text-cream" /></label>
-          <label className="text-xs text-cream/60">Confirm password<input required type="password" autoComplete="new-password" minLength={12} maxLength={72} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} className="mt-1.5 min-h-11 w-full rounded-xl border border-cream/10 bg-mall-900 px-3 text-sm text-cream" /></label>
-          <p className="flex items-start gap-2 text-[11px] leading-relaxed text-cream/40 sm:col-span-2"><ShieldCheck size={13} className="mt-0.5 shrink-0" />Use at least 12 characters. Your account remains limited until your email code is verified.</p>
+          <label className="text-xs text-cream/60">Create password<input required type="password" autoComplete="new-password" minLength={8} maxLength={72} value={password} onChange={(event) => setPassword(event.target.value)} className="mt-1.5 min-h-11 w-full rounded-xl border border-cream/10 bg-mall-900 px-3 text-sm text-cream" /></label>
+          <label className="text-xs text-cream/60">Confirm password<input required type="password" autoComplete="new-password" minLength={8} maxLength={72} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} className="mt-1.5 min-h-11 w-full rounded-xl border border-cream/10 bg-mall-900 px-3 text-sm text-cream" /></label>
+          <p className="flex items-start gap-2 text-[11px] leading-relaxed text-cream/40 sm:col-span-2"><ShieldCheck size={13} className="mt-0.5 shrink-0" />Use at least 8 characters. Your account remains limited until your email code is verified.</p>
           {error && <p role="alert" className="text-xs text-red-300 sm:col-span-2">{error}</p>}
           {message && <p role="status" className="text-xs text-emerald-200 sm:col-span-2">{message}</p>}
           <button type="submit" disabled={busy || !password || !confirmPassword} className="min-h-11 rounded-full bg-mall-accent px-5 text-sm font-semibold text-mall-900 disabled:opacity-50 sm:col-span-2">{busy ? "Securing account…" : "Set password and send verification code"}</button>

@@ -1058,7 +1058,7 @@ function SettingsTab({ user }) {
     e.preventDefault();
     setPwError("");
     if (!currentPw || !newPw) { setPwError("Please fill in both fields"); return; }
-    if (!isValidPassword(newPw)) { setPwError("Use a password with at least 12 characters and no more than 72 UTF-8 bytes."); return; }
+    if (!isValidPassword(newPw)) { setPwError("Use a password with at least 8 characters and no more than 72 UTF-8 bytes."); return; }
     setPwSaving(true);
     try {
       const response = await api.put("/auth/change-password", { currentPassword: currentPw, newPassword: newPw });
@@ -1168,12 +1168,12 @@ function SettingsTab({ user }) {
             <label htmlFor="new-password" className="font-mono-tag text-[10px] uppercase text-cream/45 tracking-widest block mb-2">New password</label>
             <div className="flex items-center gap-3 px-0 py-2">
               <Lock size={15} className="text-cream/35 shrink-0" />
-              <input id="new-password" name="new-password" type={showNew ? "text" : "password"} autoComplete="new-password" minLength={12} maxLength={72} value={newPw} onChange={(e) => setNewPw(e.target.value)} placeholder="At least 12 characters" className={`${inputClass} min-w-0 appearance-none border-0 outline-none ring-0 focus:border-0 focus:outline-none focus:ring-0`} />
+              <input id="new-password" name="new-password" type={showNew ? "text" : "password"} autoComplete="new-password" minLength={8} maxLength={72} value={newPw} onChange={(e) => setNewPw(e.target.value)} placeholder="At least 8 characters" className={`${inputClass} min-w-0 appearance-none border-0 outline-none ring-0 focus:border-0 focus:outline-none focus:ring-0`} />
               <button type="button" aria-label={showNew ? "Hide new password" : "Show new password"} onClick={() => setShowNew((s) => !s)} className="text-cream/35 hover:text-cream transition shrink-0">
                 {showNew ? <EyeOff size={15} /> : <Eye size={15} />}
               </button>
             </div>
-            <p className="text-cream/25 text-[10px] mt-2">Use at least 12 characters. Passwords are limited to 72 UTF-8 bytes.</p>
+            <p className="text-cream/25 text-[10px] mt-2">Use at least 8 characters. Passwords are limited to 72 UTF-8 bytes.</p>
           </div>
           {pwError && <p role="alert" className="text-red-400 text-xs">{pwError}</p>}
           <button type="submit" disabled={pwSaving} className="inline-flex items-center justify-center gap-2 bg-mall-accent text-mall-900 hover:bg-mall-accentDark font-semibold py-3 px-5 rounded-xl transition disabled:opacity-50 text-sm">

@@ -1,4 +1,4 @@
-export const PASSWORD_MIN_CHARACTERS = 12;
+export const PASSWORD_MIN_CHARACTERS = 8;
 export const PASSWORD_MAX_UTF8_BYTES = 72;
 
 export function isValidPassword(password) {

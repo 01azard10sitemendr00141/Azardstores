@@ -23,10 +23,10 @@ const { startPhoneReset, collectResetToken, verifyResetCode, accountForPhone } =
 const { sendSms } = require("../utils/sms");
 
 const router = express.Router();
-const PASSWORD_POLICY_MESSAGE = "Password must be at least 12 characters and no more than 72 UTF-8 bytes.";
+const PASSWORD_POLICY_MESSAGE = "Password must be at least 8 characters and no more than 72 UTF-8 bytes.";
 
 function isValidPassword(password) {
-  return typeof password === "string" && Array.from(password).length >= 12 && Buffer.byteLength(password, "utf8") <= 72;
+  return typeof password === "string" && Array.from(password).length >= 8 && Buffer.byteLength(password, "utf8") <= 72;
 }
 
 function sanitizeUser(user) {
