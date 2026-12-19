@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import { ArrowRight, Clock3, Mail, Phone, ShieldCheck, User } from "lucide-react";
-import api from "../api/client";
+import api, { setSessionToken } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { useCart } from "../context/CartContext";
 
@@ -76,6 +76,7 @@ export default function StockCheck() {
       setCreatedAccount(Boolean(response.data.accountCreated));
       setOrderId(String(response.data.orderId || ""));
       if (response.data.accountCreated) {
+        if (response.data.token) setSessionToken(response.data.token);
         try {
           await refreshUser();
         } catch {

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { KeyRound, MailCheck, ShieldCheck } from "lucide-react";
+import { Eye, EyeOff, KeyRound, MailCheck, ShieldCheck } from "lucide-react";
 import api from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { isValidPassword } from "../utils/passwordPolicy";
@@ -9,6 +9,7 @@ export default function AccountSetupPanel() {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [code, setCode] = useState("");
+  const [showPw, setShowPw] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -92,8 +93,8 @@ export default function AccountSetupPanel() {
 
       {needsPassword ? (
         <form onSubmit={savePassword} className="grid gap-3 sm:grid-cols-2">
-          <label className="text-xs text-cream/60">Create password<input required type="password" autoComplete="new-password" minLength={8} maxLength={72} value={password} onChange={(event) => setPassword(event.target.value)} className="mt-1.5 min-h-11 w-full rounded-xl border border-cream/10 bg-mall-900 px-3 text-sm text-cream" /></label>
-          <label className="text-xs text-cream/60">Confirm password<input required type="password" autoComplete="new-password" minLength={8} maxLength={72} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} className="mt-1.5 min-h-11 w-full rounded-xl border border-cream/10 bg-mall-900 px-3 text-sm text-cream" /></label>
+          <label className="text-xs text-cream/60">Create password<span className="relative mt-1.5 block"><input required type={showPw ? "text" : "password"} autoComplete="new-password" minLength={8} maxLength={72} value={password} onChange={(event) => setPassword(event.target.value)} className="min-h-12 w-full rounded-xl bg-mall-800 pl-3 pr-11 text-[15px] text-cream outline-none ring-1 ring-cream/10 focus:ring-mall-accent" /><button type="button" onClick={() => setShowPw((v) => !v)} aria-label={showPw ? "Hide password" : "Show password"} className="absolute inset-y-0 right-0 grid w-11 place-items-center text-cream/50 hover:text-cream">{showPw ? <EyeOff size={16} /> : <Eye size={16} />}</button></span></label>
+          <label className="text-xs text-cream/60">Confirm password<span className="relative mt-1.5 block"><input required type={showPw ? "text" : "password"} autoComplete="new-password" minLength={8} maxLength={72} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} className="min-h-12 w-full rounded-xl bg-mall-800 pl-3 pr-11 text-[15px] text-cream outline-none ring-1 ring-cream/10 focus:ring-mall-accent" /><button type="button" onClick={() => setShowPw((v) => !v)} aria-label={showPw ? "Hide password" : "Show password"} className="absolute inset-y-0 right-0 grid w-11 place-items-center text-cream/50 hover:text-cream">{showPw ? <EyeOff size={16} /> : <Eye size={16} />}</button></span></label>
           <p className="flex items-start gap-2 text-[11px] leading-relaxed text-cream/40 sm:col-span-2"><ShieldCheck size={13} className="mt-0.5 shrink-0" />Use at least 8 characters. Your account remains limited until your email code is verified.</p>
           {error && <p role="alert" className="text-xs text-red-300 sm:col-span-2">{error}</p>}
           {message && <p role="status" className="text-xs text-emerald-200 sm:col-span-2">{message}</p>}
