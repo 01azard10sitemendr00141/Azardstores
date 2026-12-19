@@ -76,3 +76,15 @@ test("pickup state follows the deadline", () => {
   assert.equal(p.pickupState(order({ expiredAt: t0 }), t0), "expired");
   assert.equal(p.pickupState(parcel, t0), null);
 });
+
+test("cash at the pickup zone: nothing online, everything due at the zone, no money counted as paid", () => {
+  const { newPickupTerms, amountDueOnline, balanceDueAtZone, paidValue, pickupState } = require("../utils/pickup");
+  const pickup = newPickupTerms(false, 0, 0, true);
+  const order = { deliveryArea: "pickup", totalAmount: 26000, storeBalanceApplied: 0, pickup };
+  assert.equal(pickup.cashAtZone, true);
+  assert.match(pickup.collectionCode, /^\d{6}$/);
+  assert.equal(amountDueOnline(order), 0);
+  assert.equal(balanceDueAtZone(order), 26000);
+  assert.equal(paidValue(order), 0);
+  assert.equal(pickupState(order), "cash_at_zone");
+});

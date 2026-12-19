@@ -95,7 +95,7 @@ router.post("/:id/pickup/record-balance", protect, requirePermission("orders"), 
     if (!["cash", "mpesa"].includes(method)) return res.status(400).json({ message: "Choose cash or M-Pesa" });
     const order = await Order.findById(req.params.id);
     if (!order || !isPickup(order)) return res.status(404).json({ message: "Order not found" });
-    if (order.paymentStatus !== "paid") return res.status(409).json({ message: "The deposit hasn't been confirmed yet" });
+    if (order.paymentStatus !== "paid" && !order.pickup?.cashAtZone) return res.status(409).json({ message: "The deposit hasn't been confirmed yet" });
     if (!["confirmed", "ready_for_collection"].includes(order.status)) return res.status(409).json({ message: "This order can't take a balance payment now" });
     const due = balanceDueAtZone(order);
     if (due <= 0) return res.status(409).json({ message: "There is no balance left to record on this order" });

@@ -9,6 +9,8 @@
 // - No cash refunds: missed deadlines turn the paid value into Store Balance.
 // Every function here is pure (no database), so the money rules can be tested.
 
+const crypto = require("crypto");
+
 const DEPOSIT_PERCENT = 50;
 const DEPOSIT_ONLY_DAYS = 3;
 const PAID_IN_FULL_DAYS = 7;
@@ -20,8 +22,15 @@ const round2 = (value) => Math.round((Number(value) + Number.EPSILON) * 100) / 1
 const isPickup = (order) => order?.deliveryArea === "pickup";
 
 // The terms stored on a new pickup order: deposit or full payment is chosen once at checkout.
-function newPickupTerms(payInFull) {
-  return { depositPercent: DEPOSIT_PERCENT, payInFull: Boolean(payInFull) };
+// cashAtZone: nothing is paid online; the whole amount is paid in cash when the
+// customer collects. A short collection code identifies the order at the zone.
+function newPickupTerms(payInFull, _total, _balance, cashAtZone = false) {
+  return {
+    depositPercent: DEPOSIT_PERCENT,
+    payInFull: cashAtZone ? false : Boolean(payInFull),
+    cashAtZone: Boolean(cashAtZone),
+    collectionCode: String(crypto.randomInt(0, 1_000_000)).padStart(6, "0"),
+  };
 }
 
 // The deposit target is a fixed percentage of the order total.
@@ -36,6 +45,7 @@ function amountDueOnline(order) {
   const total = Number(order?.totalAmount || 0);
   const applied = Number(order?.storeBalanceApplied || 0);
   const rest = Math.max(0, round2(total - applied));
+  if (isPickup(order) && order.pickup?.cashAtZone) return 0;
   if (!isPickup(order) || order.pickup?.payInFull) return rest;
   return Math.min(rest, Math.max(0, round2(depositTarget(total, order.pickup?.depositPercent ?? DEPOSIT_PERCENT) - applied)));
 }
@@ -45,6 +55,7 @@ function amountDueOnline(order) {
 // not been recorded yet.
 function balanceDueAtZone(order) {
   if (!isPickup(order) || order.pickup?.payInFull || order.pickup?.balanceRecordedAt) return 0;
+  // Cash at the zone: everything is still to be paid.
   const total = Number(order.totalAmount || 0);
   const applied = Number(order.storeBalanceApplied || 0);
   return Math.max(0, round2(total - applied - amountDueOnline(order)));
@@ -86,6 +97,7 @@ function pickupState(order, now = Date.now()) {
   if (!isPickup(order) || !pickup) return null;
   if (pickup.collectedAt) return "collected";
   if (pickup.expiredAt) return "expired";
+  if (pickup.cashAtZone) return "cash_at_zone";
   if (!pickup.collectBy) return "awaiting_payment";
   const left = new Date(pickup.collectBy).getTime() - now;
   if (left <= 0) return "overdue";
