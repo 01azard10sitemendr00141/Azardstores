@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import axios from "axios";
+import { ShoppingBag } from "lucide-react";
 import api from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { useSettings } from "../context/SettingsContext";
@@ -151,7 +152,7 @@ export default function Login() {
     >
       {step === "identify" ? (
         <>
-          <h1 className="font-display text-3xl mb-6">Log in or sign up</h1>
+          <h1 className="font-display text-3xl mb-6">Log in</h1>
           <GoogleButton onSignedIn={goAfterLogin} />
           <form onSubmit={handleContinue} noValidate>
             <AuthInput
@@ -162,15 +163,12 @@ export default function Login() {
             {errorBox}
             <button type="submit" disabled={loading} className={primary}>{loading ? "Checking…" : "Continue"}</button>
           </form>
-          <p className="text-center mt-4">
-            <Link to="/track-order" className="text-xs text-cream/50 hover:text-cream/80 transition">Track your order</Link>
-          </p>
         </>
       ) : null}
 
       {step === "password" ? (
         <>
-          <h1 className="font-display text-3xl mb-4">Welcome back</h1>
+          <h1 className="font-display text-3xl mb-4">Log in</h1>
           {identifierChip}
           <form onSubmit={handleLogin} noValidate>
             <AuthInput
@@ -217,6 +215,22 @@ export default function Login() {
           )}
         </>
       ) : null}
+      {step !== "setup" ? (
+        <>
+          <p className="text-center text-cream/70 text-sm mt-6">
+            New here?{" "}
+            <Link to="/signup" className="text-mall-accent font-semibold hover:underline">Create account</Link>
+          </p>
+          <p className="text-center mt-4">
+            <Link to="/track-order" className="text-xs text-cream/50 hover:text-cream/80 transition">Track your order</Link>
+          </p>
+        </>
+      ) : null}
+      <div className="mt-5 pt-4 border-t border-cream/10">
+        <Link to="/directory" className="flex items-center justify-center gap-2 text-cream/40 hover:text-cream/70 transition text-xs">
+          <ShoppingBag size={12} /> Continue browsing without an account
+        </Link>
+      </div>
     </AuthLayout>
   );
 }
