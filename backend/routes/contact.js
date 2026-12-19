@@ -1,4 +1,5 @@
 const express = require("express");
+const { brevoSender } = require("../config/verification");
 const { sendEmail, wrapEmail, escapeHtml } = require("../utils/email");
 const { contactLimiter } = require("../middleware/rateLimits");
 const Settings = require("../models/Settings");
@@ -38,7 +39,7 @@ router.post("/", contactLimiter, async (req, res, next) => {
     // changing it there actually changes where these messages land — falls
     // back to env vars for installs that haven't set it via Settings yet.
     const settings = await Settings.findOne();
-    const destination = settings?.contactEmail || process.env.CONTACT_EMAIL || process.env.EMAIL_USER;
+    const destination = settings?.contactEmail || process.env.CONTACT_EMAIL || brevoSender();
 
     // Notify the store
     await sendEmail({

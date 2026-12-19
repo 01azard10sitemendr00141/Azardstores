@@ -1,4 +1,5 @@
 const express = require("express");
+const { isEmailConfigured } = require("../config/verification");
 const EmailOutbox = require("../models/EmailOutbox");
 const { protect, requireRole, requirePermission } = require("../middleware/auth");
 
@@ -14,7 +15,7 @@ router.get("/email-outbox", protect, requirePermission("notifications"), async (
       EmailOutbox.find().select("-html -text").sort({ createdAt: -1 }).limit(30).lean(),
     ]);
     res.json({
-      deliveryConfigured: Boolean(process.env.EMAIL_USER && process.env.EMAIL_PASS),
+      deliveryConfigured: isEmailConfigured(),
       counts: { queued, sending, failed, sent },
       messages,
     });

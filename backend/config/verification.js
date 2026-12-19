@@ -4,9 +4,19 @@
 // through here so turning a channel on/off later is a one-file, zero-code
 // change (just add the env vars and restart the server).
 
+// Email can go out two ways: Brevo's web API (works on Render's free plan, where
+// SMTP ports are blocked) or SMTP (EMAIL_HOST/USER/PASS).
+function brevoSender() {
+  return process.env.BREVO_SENDER_EMAIL || process.env.EMAIL_USER || "";
+}
+
+function isEmailConfigured() {
+  return Boolean((process.env.BREVO_API_KEY && brevoSender()) || (process.env.EMAIL_USER && process.env.EMAIL_PASS));
+}
+
 function getVerificationCapabilities() {
   return {
-    email: Boolean(process.env.EMAIL_USER && process.env.EMAIL_PASS),
+    email: isEmailConfigured(),
     sms: Boolean(process.env.AT_API_KEY && process.env.AT_USERNAME && process.env.AT_SENDER_ID),
     // WhatsApp verification here uses the "loop" method (user sends us a
     // pre-filled code via WhatsApp, we catch it on the webhook) rather than
@@ -42,4 +52,4 @@ function isPhoneVerificationLive() {
   return caps.sms || caps.whatsapp;
 }
 
-module.exports = { getVerificationCapabilities, isEmailDeliveryConfigured, isEmailVerificationLive, isPhoneVerificationLive };
+module.exports = { isEmailConfigured, brevoSender, getVerificationCapabilities, isEmailDeliveryConfigured, isEmailVerificationLive, isPhoneVerificationLive };

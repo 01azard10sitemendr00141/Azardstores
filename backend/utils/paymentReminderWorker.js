@@ -1,4 +1,5 @@
 const Order = require("../models/Order");
+const { isEmailConfigured } = require("../config/verification");
 const User = require("../models/User");
 const { sendPaymentReminderEmail, sendOrderUpdateEmail } = require("./email");
 const { restoreOrderStockOnce, recoverAbandonedStockReservations } = require("./orderStock");
@@ -116,7 +117,7 @@ async function runPaymentReminderSweep(now = new Date(), io = null) {
   try {
     await recoverAbandonedStockReservations(now);
     await expireUnpaidParcelOrders(now, null, io);
-    if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS) return;
+    if (!isEmailConfigured()) return;
     const candidates = await Order.find({
       status: "confirmed",
       paymentMethod: { $in: ["mpesa", "paystack"] },

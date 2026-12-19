@@ -13,7 +13,7 @@ function collectProductionIssues(env = process.env) {
   } else if (!/^sk_live_/.test(String(env.PAYSTACK_SECRET_KEY).trim())) {
     warnings.push("PAYSTACK_SECRET_KEY is not a live key (sk_live_...): real payments will not be accepted");
   }
-  if (!has("EMAIL_HOST") || !has("EMAIL_USER") || !has("EMAIL_PASS")) {
+  if (!has("BREVO_API_KEY") && (!has("EMAIL_HOST") || !has("EMAIL_USER") || !has("EMAIL_PASS"))) {
     warnings.push("EMAIL_HOST, EMAIL_USER or EMAIL_PASS is not set: order, verification and password reset emails will not be sent");
   }
   if (!has("TRUST_PROXY_HOPS")) {

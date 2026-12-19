@@ -1,4 +1,5 @@
 const EmailOutbox = require("../models/EmailOutbox");
+const { isEmailConfigured } = require("../config/verification");
 const { sendEmail } = require("./email");
 
 const MAX_BATCH_SIZE = 25;
@@ -25,7 +26,7 @@ async function claimNextEmail(now) {
 }
 
 async function runEmailOutboxSweep() {
-  if (running || !process.env.EMAIL_USER || !process.env.EMAIL_PASS) return;
+  if (running || !isEmailConfigured()) return;
   running = true;
   try {
     for (let index = 0; index < MAX_BATCH_SIZE; index += 1) {
