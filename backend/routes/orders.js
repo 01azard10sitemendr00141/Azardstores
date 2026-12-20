@@ -95,9 +95,9 @@ async function normalizeUnconfirmedPaystackSettlement(order) {
 }
 
 function orderReviewFlags(order) {
-  const name = order.user?.name || order.guestInfo?.name || "";
-  const email = order.user?.email || order.guestInfo?.email || "";
-  const phone = order.user?.phone || order.guestInfo?.phone || "";
+  const name = order.user?.name || order.guestInfo?.name || order.billingSnapshot?.name || "";
+  const email = order.user?.email || order.guestInfo?.email || order.billingSnapshot?.email || "";
+  const phone = order.user?.phone || order.guestInfo?.phone || order.billingSnapshot?.phone || "";
   const flags = [];
   if (isUnconfirmedPaystackSettlement(order)) flags.push("The payment provider has not confirmed settlement. Do not dispatch.");
   if (["unpaid", "failed"].includes(order.paymentStatus) && (order.paymentAttempts || []).some((attempt) => attempt.status === "paid")) {
@@ -652,9 +652,9 @@ router.get("/export", protect, requirePermission("orders"), async (req, res, nex
     const csv = toCsv(orders, [
       { label: "Order ID", value: (o) => o._id.toString().slice(-6).toUpperCase() },
       { label: "Date", value: (o) => new Date(o.createdAt).toISOString() },
-      { label: "Customer", value: (o) => o.user?.name || o.guestInfo?.name || "Guest" },
-      { label: "Email", value: (o) => o.user?.email || o.guestInfo?.email || "" },
-      { label: "Phone", value: (o) => o.user?.phone || o.guestInfo?.phone || "" },
+      { label: "Customer", value: (o) => o.user?.name || o.guestInfo?.name || o.billingSnapshot?.name || "Guest" },
+      { label: "Email", value: (o) => o.user?.email || o.guestInfo?.email || o.billingSnapshot?.email || "" },
+      { label: "Phone", value: (o) => o.user?.phone || o.guestInfo?.phone || o.billingSnapshot?.phone || "" },
       { label: "Channel", value: "channel" },
       { label: "Status", value: "status" },
       { label: "Payment Method", value: "paymentMethod" },

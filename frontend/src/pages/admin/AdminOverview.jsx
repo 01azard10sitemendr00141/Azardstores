@@ -215,7 +215,7 @@ export default function AdminOverview() {
                     #{order._id.slice(-6).toUpperCase()}
                   </p>
                   <p className="text-cream text-sm">
-                    {order.user?.name || order.guestInfo?.name || "Guest"}
+                    {order.user?.name || order.guestInfo?.name || order.billingSnapshot?.name || "Guest"}
                   </p>
                   <p className="text-cream/30 text-xs">
                     {new Date(order.createdAt).toLocaleDateString("en-KE", { day: "numeric", month: "short" })}

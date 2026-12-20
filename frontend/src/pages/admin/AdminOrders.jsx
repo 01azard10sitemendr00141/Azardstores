@@ -549,9 +549,9 @@ export default function AdminOrders() {
             const StatusIcon = cfg.icon;
             const isOpen = expanded === order._id;
             const isCod = isCodOrder(order);
-            const customerName = order.user?.name || order.guestInfo?.name || "Guest";
-            const customerEmail = order.user?.email || order.guestInfo?.email || "";
-            const customerPhone = order.user?.phone || order.guestInfo?.phone || "";
+            const customerName = order.user?.name || order.guestInfo?.name || order.billingSnapshot?.name || "Guest";
+            const customerEmail = order.user?.email || order.guestInfo?.email || order.billingSnapshot?.email || "";
+            const customerPhone = order.user?.phone || order.guestInfo?.phone || order.billingSnapshot?.phone || "";
             const invalidCustomerDetails = !/\p{L}/u.test(customerName) || !customerEmail || Boolean(customerPhone && !/^(?:254|0)?[17]\d{8}$/.test(customerPhone.replace(/\D/g, "")));
             const awaitingStockQuote = Boolean(order.stockRequest && !order.checkoutDetailsCompletedAt);
             const loadingComplete = !order.loadingCheckpointRequired || (order.items || []).every((item) =>
