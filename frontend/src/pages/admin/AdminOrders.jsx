@@ -561,13 +561,13 @@ export default function AdminOrders() {
               if (awaitingStockQuote) return false;
               if (!loadingComplete && ["shipped", "ready_for_collection", "collected", "delivered"].includes(status)) return false;
               if (order.cancellationRequests?.some((request) => request.status === "pending")) return false;
-              if (isCod && ["shipped", "ready_for_collection"].includes(status)) return false;
               if (order.deliveryArea === "pickup") {
                 // Pickup zone: preparing -> ready for collection -> collected (balance recorded first).
                 if (!["ready_for_collection", "collected", "cancelled", "unavailable"].includes(status)) return false;
                 if (status === "collected" && order.pickup?.balanceRecordedAt == null && !order.pickup?.payInFull && order.storeBalanceApplied < order.totalAmount && order.paymentStatus === "paid") return false;
                 return STATUSES.includes(status);
               }
+              if (isCod && ["shipped", "ready_for_collection"].includes(status)) return false;
               if (status === "ready_for_collection" && order.status === "confirmed") return false;
               if (["shipped", "ready_for_collection", "collected"].includes(status) && order.deliveryArea !== "other") return false;
               if (status === "delivered" && order.deliveryArea === "other") return false;
@@ -576,7 +576,7 @@ export default function AdminOrders() {
               return STATUSES.includes(status);
             });
             const availableStatuses = [order.status, ...nextStatuses];
-            const inconsistentCodParcel = isCod && ["shipped", "ready_for_collection", "collected"].includes(order.status);
+            const inconsistentCodParcel = isCod && order.deliveryArea !== "pickup" && ["shipped", "ready_for_collection", "collected"].includes(order.status);
             const inconsistentUnpaidFulfillment = !isCod && order.paymentStatus !== "paid" && ["shipped", "ready_for_collection", "collected", "delivered"].includes(order.status);
             const linkedReplacement = order.replacementOrder && typeof order.replacementOrder === "object" ? order.replacementOrder : null;
             const hasReviewException = inconsistentCodParcel || inconsistentUnpaidFulfillment || invalidCustomerDetails || awaitingStockQuote

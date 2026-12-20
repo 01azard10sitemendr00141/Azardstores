@@ -106,7 +106,7 @@ function orderReviewFlags(order) {
   if (!hasValidPersonName(name) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !hasValidKenyanMobile(phone)) {
     flags.push("Customer name, email, or Kenyan phone number is missing or invalid");
   }
-  if (isCodOrder(order) && ["shipped", "ready_for_collection"].includes(order.status)) {
+  if (isCodOrder(order) && order.deliveryArea !== "pickup" && ["shipped", "ready_for_collection"].includes(order.status)) {
     flags.push("COD order has a parcel fulfillment status");
   }
   if (!isCodOrder(order) && order.paymentStatus !== "paid" && ["shipped", "ready_for_collection", "collected", "delivered"].includes(order.status)) {
@@ -699,7 +699,7 @@ router.get("/review", protect, requirePermission("orders"), async (req, res, nex
           { "guestInfo.phone": { $not: validPhone } },
         ],
       },
-      { paymentMethod: { $in: ["cod", "cash_on_delivery", "cash on delivery"] }, status: { $in: ["shipped", "ready_for_collection"] } },
+      { paymentMethod: { $in: ["cod", "cash_on_delivery", "cash on delivery"] }, deliveryArea: { $ne: "pickup" }, status: { $in: ["shipped", "ready_for_collection"] } },
       { paymentMethod: { $nin: ["cod", "mpesa", "paystack", "cash_on_delivery", "cash on delivery"] }, status: { $in: ["shipped", "ready_for_collection", "collected", "delivered"] } },
       { paymentMethod: { $in: ["mpesa", "paystack"] }, paymentStatus: { $ne: "paid" }, status: { $in: ["confirmed", "shipped", "ready_for_collection", "collected", "delivered"] } },
       { paymentStatus: { $in: ["unpaid", "failed"] }, paymentAttempts: { $elemMatch: { status: "paid" } } },

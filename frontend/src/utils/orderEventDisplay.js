@@ -271,6 +271,7 @@ export function getCustomerOrderMessage(order) {
   if (order?.status === "pending") return { title: "Order received · availability check in progress", body: "We’re checking item availability. Your items aren’t reserved yet, and no payment is due until we confirm availability." };
   if (paymentProcessing && order?.status === "confirmed") return { title: "Payment processing", body: `${paymentProvider} is checking this payment. Don’t start another payment; this order will update when the result is confirmed.` };
   if (order?.paymentStatus === "failed") return { title: "Payment was not completed", body: "See the payment details below. Your order remains active while the reservation is valid." };
+  if (order?.paymentMethod === "cod" && order?.deliveryArea === "pickup") return { title: "Pay cash at the pickup zone", body: "Nothing to pay online. Pay in cash when you collect, and bring your collection code." };
   if (order?.paymentMethod === "cod") return { title: "Pay at handover", body: "For this eligible Nairobi CBD order, payment is due when your order is handed over." };
   if (["mpesa", "paystack"].includes(order?.paymentMethod) && order?.status === "confirmed") {
     const deadline = order.stockReservedUntil ? new Date(order.stockReservedUntil).toLocaleString("en-KE", { timeZone: "Africa/Nairobi", dateStyle: "medium", timeStyle: "short" }) : "the reservation deadline";

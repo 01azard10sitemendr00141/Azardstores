@@ -42,7 +42,10 @@ export default function OrderStatusTracker({ status, deliveryArea, paymentMethod
       : "Payment due";
   const directPaymentFlow = directDelivery && paymentRequired;
   const paymentConfirmedPreparation = status === "confirmed" && paymentRequired && paymentStatus === "paid";
-  const visibleSteps = directDelivery
+  const isPickupZone = deliveryArea === "pickup";
+  const visibleSteps = isPickupZone
+    ? paymentRequired ? ["pending", "confirmed", "payment", "ready_for_collection", "collected"] : ["pending", "confirmed", "ready_for_collection", "collected"]
+    : directDelivery
     ? directPaymentFlow ? ["pending", "confirmed", "payment", "preparing", "delivered"] : ["pending", "confirmed", "delivered"]
     : ["pending", "confirmed", "payment", "preparing", "shipped", "ready_for_collection", "collected"];
   const stepConfig = directDelivery
@@ -60,9 +63,10 @@ export default function OrderStatusTracker({ status, deliveryArea, paymentMethod
         preparing: { label: "Preparing", icon: Package },
       };
   const statusIndex = visibleSteps.indexOf(status);
-  const currentIndex = status === "confirmed" && paymentRequired
+  const paymentIndex = status === "confirmed" && paymentRequired
     ? visibleSteps.indexOf(paymentConfirmedPreparation ? "preparing" : "payment")
-    : statusIndex;
+    : -1;
+  const currentIndex = paymentIndex >= 0 ? paymentIndex : statusIndex;
 
   return (
     <ol aria-label="Order status progress" className="flex flex-col md:flex-row md:items-start">
