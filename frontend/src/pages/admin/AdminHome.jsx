@@ -8,7 +8,7 @@ export default function AdminHome() {
   const { user } = useAuth();
   const permissions = user?.permissions || [];
   if (permissions.includes("analytics")) return <AdminOverview />;
-  if (permissions.includes("orders")) return <Navigate to="/admin/orders" replace />;
+  if (permissions.includes("orders")) return <Navigate to="/admin/stock-requests" replace />;
   if (permissions.includes("stock")) return <Navigate to="/admin/products" replace />;
   return <p className="text-sm text-cream/60">Your account has no admin areas yet. Ask the Owner to set your level.</p>;
 }

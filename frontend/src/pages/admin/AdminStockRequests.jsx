@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
+  ArrowLeft,
   CheckCircle2,
   CircleDashed,
   Clock3,
@@ -42,8 +43,17 @@ const STATUS_CONFIG = {
 export default function AdminStockRequests() {
   const [requests, setRequests] = useState([]);
   const [suppliers, setSuppliers] = useState([]);
-  const [status, setStatus] = useState("all");
+  const status = "all";
+  const [filter, setFilter] = useState("todo");
+  const [selectedId, setSelectedId] = useState("");
+  const [wide, setWide] = useState(() => typeof window !== "undefined" && window.matchMedia("(min-width: 1024px)").matches);
   const [search, setSearch] = useState("");
+  useEffect(() => {
+    const query = window.matchMedia("(min-width: 1024px)");
+    const onChange = (event) => setWide(event.matches);
+    query.addEventListener("change", onChange);
+    return () => query.removeEventListener("change", onChange);
+  }, []);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [error, setError] = useState("");
@@ -227,70 +237,60 @@ export default function AdminStockRequests() {
     }, { staff: 0, customer: 0, quotes: 0, closed: 0 });
   }, [requests]);
 
+  const filterOf = (request) => {
+    const progress = getProgress(request.items);
+    const reconciliation = getReconciliation(request, progress);
+    if (reconciliation || (["checking", "partial"].includes(request.status) && progress.pending > 0)) return "todo";
+    if (request.status === "customer_action") return "customer";
+    if (request.status === "quoted") return "quoted";
+    return "closed";
+  };
+  const filterCounts = useMemo(() => requests.reduce((result, request) => {
+    result[filterOf(request)] += 1;
+    result.all += 1;
+    return result;
+  }, { all: 0, todo: 0, customer: 0, quoted: 0, closed: 0 }), [requests]);
+
   const filteredRequests = useMemo(() => {
     const term = search.trim().toLowerCase();
-    const matches = term
-      ? requests.filter((request) => {
-        const text = [
-          request._id,
-          request.guestInfo?.name,
-          request.guestInfo?.phone,
-          request.guestInfo?.email,
-          ...(request.items || []).map((item) => `${item.name || ""} ${item.variantName || ""}`),
-        ].join(" ").toLowerCase();
-        return text.includes(term);
-      })
-      : [...requests];
+    const matches = requests.filter((request) => {
+      if (filter !== "all" && filterOf(request) !== filter) return false;
+      if (!term) return true;
+      const text = [
+        request._id,
+        request.guestInfo?.name,
+        request.guestInfo?.phone,
+        request.guestInfo?.email,
+        ...(request.items || []).map((item) => `${item.name || ""} ${item.variantName || ""}`),
+      ].join(" ").toLowerCase();
+      return text.includes(term);
+    });
     return matches.sort((a, b) => queuePriority(a) - queuePriority(b) || new Date(b.updatedAt || b.createdAt || 0) - new Date(a.updatedAt || a.createdAt || 0));
-  }, [requests, search]);
+  }, [requests, search, filter]);
+
+  const selected = filteredRequests.find((request) => request._id === selectedId) || (wide ? filteredRequests[0] : null);
+  const showingDetail = Boolean(selected) && (wide || Boolean(selectedId));
 
   return (
     <main>
-      <header className="mb-4 border-y border-cream/12">
-        <div className="grid items-center gap-3 px-1 py-4 md:grid-cols-[minmax(280px,1fr)_auto]">
-          <div className="flex items-center gap-3">
-            <div className="h-10 w-1 shrink-0 bg-mall-accent" aria-hidden="true" />
+      {!(showingDetail && !wide) && (
+        <header className="mb-3">
+          <div className="flex items-end justify-between gap-3">
             <div>
-              <p className="font-mono-tag text-[9px] uppercase tracking-[0.22em] text-mall-accent">Azard stock desk / live queue</p>
+              <p className="font-mono-tag text-[10px] uppercase tracking-[0.16em] text-mall-accent">Needs you now</p>
               <h1 className="mt-1 font-display text-[28px] leading-none text-cream">Stock requests</h1>
             </div>
+            <button type="button" onClick={() => load({ showLoading: false })} disabled={loading} aria-label="Refresh" className="inline-flex h-10 w-10 items-center justify-center rounded-full text-cream/70 hover:text-cream disabled:opacity-50">
+              <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={() => load({ showLoading: false })}
-            disabled={loading}
-            className="inline-flex min-h-11 items-center justify-center gap-2 border border-cream/12 bg-mall-900 px-4 text-xs font-semibold text-cream/75 transition hover:border-mall-accent/50 hover:text-cream disabled:cursor-wait disabled:opacity-50"
-          >
-            <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
-            Refresh desk
-          </button>
-        </div>
-        <section aria-label="Stock request summary" className="grid grid-cols-2 border-t border-cream/10 md:grid-cols-4">
-          <QueueMetric label="Staff work" value={metrics.staff} tone="text-mall-accent" />
-          <QueueMetric label="Customer" value={metrics.customer} tone="text-amber-200" />
-          <QueueMetric label="Quotes" value={metrics.quotes} tone="text-emerald-200" />
-          <QueueMetric label="Closed" value={metrics.closed} tone="text-cream/55" />
-        </section>
-      </header>
-
-      <div className="mb-3 grid gap-2 border-b border-cream/10 pb-3 sm:grid-cols-[minmax(0,1fr)_220px]">
-        <label className="relative block">
-          <span className="sr-only">Search stock requests</span>
-          <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-cream/35" />
-          <input
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search customer, request, or item"
-            className="min-h-11 w-full border border-cream/10 bg-mall-900/70 px-10 text-sm text-cream outline-none placeholder:text-cream/30 focus:border-mall-accent"
-          />
-        </label>
-        <label>
-          <span className="sr-only">Filter by request status</span>
-          <select value={status} onChange={(event) => setStatus(event.target.value)} className="min-h-11 w-full border border-cream/10 bg-mall-900/70 px-3 text-sm text-cream outline-none focus:border-mall-accent">
-            {STATUS_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          </select>
-        </label>
-      </div>
+          <div className="mt-4 grid grid-cols-3 divide-x divide-cream/10 border-y border-cream/10">
+            <QueueMetric label="To check" value={metrics.staff} tone={metrics.staff ? "text-mall-accent" : "text-cream"} />
+            <QueueMetric label="Customer's turn" value={metrics.customer} tone="text-amber-200" />
+            <QueueMetric label="Quoted" value={metrics.quotes} tone="text-emerald-200" />
+          </div>
+        </header>
+      )}
 
       <div aria-live="polite">
         {error && <p role="alert" className="mb-4 rounded-xl border border-red-300/20 bg-red-300/5 px-4 py-3 text-xs text-red-200">{error}</p>}
@@ -301,28 +301,53 @@ export default function AdminStockRequests() {
         <div className="py-16 text-center text-xs text-cream/40">Loading stock requests…</div>
       ) : loadError ? (
         <AdminLoadError message={loadError} onRetry={() => load()} />
-      ) : filteredRequests.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-cream/10 py-16 text-center">
-          <PackageCheck size={28} className="mx-auto mb-3 text-cream/20" />
-          <p className="text-sm text-cream/60">{requests.length ? "No requests match your search" : "No stock requests found"}</p>
-        </div>
       ) : (
-        <div className="space-y-3">
-          {filteredRequests.map((request, index) => (
-            <RequestCard
-              key={request._id}
-              request={request}
-              queueIndex={index + 1}
-              suppliers={suppliers}
-              savingId={savingId}
-              onConfirm={confirmItem}
-              onUnavailable={markUnavailable}
-              onReopen={openReopenDialog}
-              onAction={action}
-              onRelease={openReleaseDialog}
-              onRefresh={() => load({ showLoading: false })}
-            />
-          ))}
+        <div className={wide ? "grid grid-cols-[380px_minmax(0,1fr)] items-start gap-6" : ""}>
+          {(wide || !showingDetail) && (
+            <section aria-label="Requests">
+              <div role="tablist" aria-label="Request filters" className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-3">
+                {[["todo", "To check"], ["customer", "Customer"], ["quoted", "Quoted"], ["closed", "Closed"], ["all", "All"]].map(([key, label]) => (
+                  <button key={key} type="button" role="tab" aria-selected={filter === key} onClick={() => { setFilter(key); setSelectedId(""); }} className={`h-9 shrink-0 rounded-full border px-4 text-[13px] font-semibold ${filter === key ? "border-cream bg-cream text-mall-900" : "border-cream/15 text-cream"}`}>
+                    {label}<span className="ml-1.5 opacity-70">{filterCounts[key]}</span>
+                  </button>
+                ))}
+              </div>
+              <label className="relative mb-2 block">
+                <span className="sr-only">Search stock requests</span>
+                <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-cream/35" />
+                <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search customer, request or item" className="h-11 w-full rounded-xl border border-cream/10 bg-mall-900/70 px-10 text-sm text-cream outline-none placeholder:text-cream/30 focus:border-mall-accent" />
+              </label>
+              {filteredRequests.length === 0 ? (
+                <p className="py-14 text-center text-sm text-cream/55">{requests.length ? "Nothing here. Nice." : "No stock requests yet."}</p>
+              ) : (
+                <ul className="divide-y divide-cream/10">
+                  {filteredRequests.map((request) => (
+                    <RequestRow key={request._id} request={request} active={wide && selected?._id === request._id} onOpen={() => setSelectedId(request._id)} />
+                  ))}
+                </ul>
+              )}
+            </section>
+          )}
+          {showingDetail && selected && (
+            <section aria-label="Request detail" className={wide ? "sticky top-4 min-w-0" : "min-w-0"}>
+              {!wide && (
+                <button type="button" onClick={() => setSelectedId("")} className="mb-3 inline-flex items-center gap-2 text-sm font-semibold text-cream/80 hover:text-cream"><ArrowLeft size={16} aria-hidden="true" /> All requests</button>
+              )}
+              <RequestCard
+                key={selected._id}
+                request={selected}
+                queueIndex={filteredRequests.findIndex((item) => item._id === selected._id) + 1}
+                suppliers={suppliers}
+                savingId={savingId}
+                onConfirm={confirmItem}
+                onUnavailable={markUnavailable}
+                onReopen={openReopenDialog}
+                onAction={action}
+                onRelease={openReleaseDialog}
+                onRefresh={() => load({ showLoading: false })}
+              />
+            </section>
+          )}
         </div>
       )}
       {reopenTarget && (
@@ -429,10 +454,33 @@ export default function AdminStockRequests() {
 
 function QueueMetric({ label, value, tone }) {
   return (
-    <div className="flex items-baseline gap-2 border-r border-cream/10 px-3 py-2.5 last:border-r-0 md:px-4">
+    <div className="px-3 py-3 first:pl-0">
       <p className={`font-display text-2xl leading-none ${tone}`}>{value}</p>
-      <p className="text-[9px] uppercase tracking-[0.14em] text-cream/42">{label}</p>
+      <p className="mt-1 text-[11px] text-cream/55">{label}</p>
     </div>
+  );
+}
+
+function RequestRow({ request, active, onOpen }) {
+  const progress = getProgress(request.items);
+  const reconciliation = getReconciliation(request, progress);
+  const statusConfig = getStatusConfig(request, progress, reconciliation);
+  const overdue = isRequestOverdue(request, progress, reconciliation);
+  const names = (request.items || []).map((item) => item.name).filter(Boolean).join(", ");
+  return (
+    <li>
+      <button type="button" onClick={onOpen} aria-current={active ? "true" : undefined} className={`block w-full px-3 py-3.5 text-left ${active ? "border-l-2 border-mall-accent bg-cream/[0.04]" : "border-l-2 border-transparent hover:bg-cream/[0.03]"}`}>
+        <span className="flex items-center justify-between gap-3">
+          <span className="font-mono-tag text-[11px] tracking-[0.08em] text-cream/55">#{String(request._id).slice(-6).toUpperCase()}</span>
+          <span className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${statusConfig.surface} ${statusConfig.tone}`}>{statusConfig.label}</span>
+        </span>
+        <span className="mt-1.5 block truncate text-[15px] font-semibold text-cream">{request.guestInfo?.name || "Customer"} · {request.items.length} {request.items.length === 1 ? "item" : "items"}</span>
+        <span className="mt-0.5 block truncate text-xs text-cream/55">{names}</span>
+        <span className={`mt-1.5 block text-xs font-bold ${overdue ? "text-amber-200" : request.status === "quoted" ? "text-emerald-200" : "text-cream/55"}`}>
+          {request.status === "quoted" && request.quoteExpiresAt ? `Quote ends ${new Date(request.quoteExpiresAt).toLocaleString("en-KE", { hour: "2-digit", minute: "2-digit", day: "numeric", month: "short" })}` : `${overdue ? "Overdue · " : "Sent "}${formatRelative(request.createdAt)}`}
+        </span>
+      </button>
+    </li>
   );
 }
 

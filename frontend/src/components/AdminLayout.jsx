@@ -23,7 +23,7 @@ const NAV_GROUPS = [
     { perm: "stock", to: "/admin/stock-operations", label: "Stock Operations", icon: ArrowRightLeft },
     { perm: "orders", to: "/admin/orders", label: "Orders", icon: ShoppingBag },
     { perm: "stock", to: "/admin/purchase-orders", label: "Purchase Orders", icon: ClipboardList },
-    { perm: "orders", to: "/admin/stock-requests", label: "Stock Requests", icon: Warehouse },
+    { perm: "orders", to: "/admin/stock-requests", label: "Inbox", icon: Warehouse },
     { perm: "stock", to: "/admin/suppliers", label: "Suppliers", icon: Store },
     { perm: "orders", to: "/admin/delivery", label: "Delivery", icon: Truck },
     { perm: "customers", to: "/admin/customers", label: "Customers", icon: Users },
