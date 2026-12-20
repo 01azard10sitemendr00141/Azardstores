@@ -239,8 +239,8 @@ router.post(
         req.body.deliveryTown = "Pickup zone";
         req.body.deliveryAddress = pickupSettings?.pickupZoneAddress || PICKUP_DEFAULT_ADDRESS;
         req.body.deliveryInstructions = "";
-        if (!["mpesa", "paystack", "store_balance"].includes(req.body.paymentMethod)) {
-          const err = new Error("Pickup orders are paid online: pay the 50% deposit or the full amount by M-Pesa or card.");
+        if (!["mpesa", "paystack", "store_balance", "cod"].includes(req.body.paymentMethod)) {
+          const err = new Error("Pickup orders: pay the 50% deposit or the full amount by M-Pesa or card, or pay cash at the pickup zone.");
           err.statusCode = 400;
           throw err;
         }
