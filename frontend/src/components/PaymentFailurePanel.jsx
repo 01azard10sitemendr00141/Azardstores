@@ -12,9 +12,9 @@ export default function PaymentFailurePanel({ order, onRetry, retrying = false }
   const deadline = order.stockReservedUntil ? formatAttemptTime(order.stockReservedUntil) : "the end of the 5-day payment window";
 
   return (
-    <section className="rounded-2xl border border-red-300/20 bg-red-300/[0.045] p-4 sm:p-5" aria-labelledby={`payment-failed-${order._id}`}>
+    <section className="border-l-2 border-red-300/60 py-1 pl-4" aria-labelledby={`payment-failed-${order._id}`}>
       <div className="flex items-start gap-3">
-        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-red-300/10 text-red-200">
+        <span className="mt-0.5 shrink-0 text-red-200">
           <AlertCircle size={17} />
         </span>
         <div className="min-w-0 flex-1">
@@ -25,7 +25,7 @@ export default function PaymentFailurePanel({ order, onRetry, retrying = false }
           <p className="mt-1.5 text-xs leading-relaxed text-cream/70">{paymentFailureMessage(order)}</p>
           <p className="mt-2 text-[11px] leading-relaxed text-cream/45">Your order is still active and your stock is reserved until <span className="text-cream/65">{deadline}</span>. Retry before then.</p>
           {onRetry && (
-            <button type="button" onClick={onRetry} disabled={retrying} className="mt-3 inline-flex items-center justify-center gap-2 rounded-lg bg-mall-accent px-3.5 py-2.5 text-xs font-semibold text-mall-900 transition hover:bg-mall-accentDark disabled:cursor-wait disabled:opacity-60">
+            <button type="button" onClick={onRetry} disabled={retrying} className="mt-3 inline-flex h-11 items-center justify-center gap-2 rounded-full bg-mall-accent px-5 text-sm font-semibold text-mall-900 transition hover:bg-mall-accentDark disabled:cursor-wait disabled:opacity-60">
               <RefreshCw size={13} className={retrying ? "animate-spin" : ""} />
               {retrying ? "Starting payment…" : `Retry ${providerLabel}`}
             </button>

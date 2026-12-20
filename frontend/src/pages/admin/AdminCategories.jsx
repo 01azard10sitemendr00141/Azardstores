@@ -50,6 +50,29 @@ function NameForm({ initial = "", placeholder, onSave, onCancel, saveLabel = "Sa
   );
 }
 
+// The round picture shown for this category on the Mall page. Paste a hosted https image link.
+function CategoryImageForm({ initial, onSave }) {
+  const [value, setValue] = useState(initial);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  async function submit(e) {
+    e.preventDefault();
+    setSaving(true);
+    setError("");
+    try { await onSave(value.trim()); }
+    catch (err) { setError(err.response?.data?.message || "Could not save the picture."); }
+    finally { setSaving(false); }
+  }
+  return (
+    <form onSubmit={submit} className="flex flex-wrap items-center gap-2 pb-1">
+      <label className="text-xs text-cream/55" htmlFor="cat-image">Picture link</label>
+      <input id="cat-image" value={value} onChange={(e) => setValue(e.target.value)} placeholder="https://… (leave empty to remove)" className="flex-1 min-w-[12rem] rounded-lg bg-mall-800 border border-cream/10 px-3 py-1.5 text-sm text-cream" />
+      <button type="submit" disabled={saving} className="rounded-lg bg-mall-accent px-3 py-1.5 text-xs font-semibold text-mall-900 disabled:opacity-60">{saving ? "Saving…" : "Save picture"}</button>
+      {error ? <p role="alert" className="w-full text-xs text-red-400">{error}</p> : null}
+    </form>
+  );
+}
+
 export default function AdminCategories() {
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -82,6 +105,11 @@ export default function AdminCategories() {
   async function handleRenameCategory(id, name) {
     await api.put(`/categories/${id}`, { name });
     setEditCategoryId(null);
+    load();
+  }
+
+  async function handleSaveImage(id, image) {
+    await api.put(`/categories/${id}/image`, { image });
     load();
   }
 
@@ -184,6 +212,7 @@ export default function AdminCategories() {
                       className="flex items-center gap-2 flex-1 min-w-0 text-left"
                     >
                       {isOpen ? <ChevronDown size={14} className="text-cream/40 shrink-0" /> : <ChevronRight size={14} className="text-cream/40 shrink-0" />}
+                      {cat.image ? <img src={cat.image} alt="" className="w-7 h-7 rounded-full object-cover shrink-0" /> : null}
                       <span className="text-cream text-sm font-medium">{cat.name}</span>
                       <span className="font-mono-tag text-[9px] uppercase text-cream/30 tracking-widest shrink-0">
                         {cat.subcategories.length} sub{cat.subcategories.length !== 1 ? "s" : ""}
@@ -204,6 +233,7 @@ export default function AdminCategories() {
 
                 {isOpen && (
                   <div className="mt-3 ml-6 pl-4 border-l border-cream/10 space-y-2">
+                    <CategoryImageForm key={cat.image || "none"} initial={cat.image || ""} onSave={(image) => handleSaveImage(cat._id, image)} />
                     {cat.subcategories.map((sub) => (
                       <div key={sub._id}>
                         {editingSub?.categoryId === cat._id && editingSub?.subId === sub._id ? (

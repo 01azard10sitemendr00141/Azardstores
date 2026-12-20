@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useSearchParams, useNavigate, Link } from "react-router-dom";
 import { Eye, EyeOff, ArrowRight, ShoppingBag, CheckCircle } from "lucide-react";
 import api from "../api/client";
+import { useAuth } from "../context/AuthContext";
 import AuthLayout from "../components/AuthLayout";
 import AuthInput from "../components/AuthInput";
 import { isValidPassword } from "../utils/passwordPolicy";
@@ -10,6 +11,7 @@ export default function ResetPassword() {
   const [params] = useSearchParams();
   const token = params.get("token") || "";
   const navigate = useNavigate();
+  const { updateSessionToken, updateCurrentUser } = useAuth();
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPw, setShowPw] = useState(false);
@@ -21,13 +23,20 @@ export default function ResetPassword() {
     e.preventDefault();
     setError("");
     if (!token) { setError("This reset link is invalid or has expired."); return; }
-    if (!isValidPassword(password)) { setError("Use a password with at least 12 characters and no more than 72 UTF-8 bytes."); return; }
+    if (!isValidPassword(password)) { setError("Use a password with at least 8 characters and no more than 72 UTF-8 bytes."); return; }
     if (password !== confirmPassword) { setError("Passwords do not match"); return; }
     setLoading(true);
     try {
-      await api.post("/auth/reset-password", { token, password });
+      const res = await api.post("/auth/reset-password", { token, password });
       setDone(true);
-      setTimeout(() => navigate("/login"), 1500);
+      // The reset signs this device in; every other device is signed out.
+      if (res.data?.token && res.data?.user) {
+        updateSessionToken(res.data.token);
+        updateCurrentUser(res.data.user);
+        setTimeout(() => navigate("/dashboard"), 1500);
+      } else {
+        setTimeout(() => navigate("/login"), 1500);
+      }
     } catch (err) {
       setError(err.response?.data?.message || "Could not reset password");
     } finally {
@@ -59,8 +68,8 @@ export default function ResetPassword() {
             type={showPw ? "text" : "password"}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            placeholder="At least 12 characters"
-            minLength={12}
+            placeholder="At least 8 characters"
+            minLength={8}
             maxLength={72}
             suffix={
               <button type="button" onClick={() => setShowPw((s) => !s)} className="text-cream/30 hover:text-cream transition shrink-0">
@@ -68,6 +77,9 @@ export default function ResetPassword() {
               </button>
             }
           />
+          <p className={`-mt-2 mb-4 text-xs ${password.length >= 8 ? "text-emerald-300" : "text-cream/55"}`} aria-live="polite">
+            {password.length >= 8 ? "Long enough." : `Use at least 8 characters (${password.length} so far). A few words joined together works well.`}
+          </p>
           <AuthInput
             id="reset-password-confirm"
             name="confirm-password"
@@ -77,7 +89,7 @@ export default function ResetPassword() {
             value={confirmPassword}
             onChange={(e) => setConfirmPassword(e.target.value)}
             placeholder="Re-enter password"
-            minLength={12}
+            minLength={8}
             maxLength={72}
           />
           {error && <p className="text-red-400 text-xs mb-4 mt-1">{error}</p>}

@@ -1,7 +1,26 @@
+import { useEffect } from "react";
 import { Link } from "react-router-dom";
 import { Compass, ArrowRight, Search } from "lucide-react";
 
 export default function NotFound() {
+  // A missing page must not be indexed: on a static host the server may answer
+  // 200 for an unknown address, and search engines would keep it.
+  useEffect(() => {
+    let robots = document.head.querySelector('meta[name="robots"]');
+    const created = !robots;
+    const previous = robots?.content;
+    if (!robots) {
+      robots = document.createElement("meta");
+      robots.name = "robots";
+      document.head.appendChild(robots);
+    }
+    robots.content = "noindex,follow";
+    return () => {
+      if (created) robots.remove();
+      else robots.content = previous;
+    };
+  }, []);
+
   return (
     <div className="min-h-screen bg-mall-900 flex flex-col items-center justify-center px-4 text-center">
       <div className="max-w-md mx-auto">

@@ -3,10 +3,21 @@ import api, { setSessionToken } from "../api/client";
 import { clearWishlist, getWishlist, replaceWishlist, subscribeToWishlist } from "../utils/wishlist";
 
 const AuthContext = createContext(null);
+
+// A server from before staff levels sends no permission list. Every admin on it had full
+// access, so treat that as the Owner. (A newer server always sends the list.)
+const ALL_AREAS = ["orders", "customers", "stock", "store", "analytics", "balance", "notifications", "settings", "staff"];
+function withPermissions(next) {
+  if (next && typeof next === "object" && next.role === "admin" && !Array.isArray(next.permissions)) {
+    return { ...next, permissions: ALL_AREAS };
+  }
+  return next;
+}
 const WISHLIST_MIGRATION_PREFIX = "azard_wishlist_migrated_";
 
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(null);
+  const [user, setUserState] = useState(null);
+  const setUser = (next) => setUserState(withPermissions(next));
   const [loading, setLoading] = useState(true);
   const [authError, setAuthError] = useState("");
   const [wishlistSlugs, setWishlistSlugs] = useState([]);
@@ -179,9 +190,12 @@ export function AuthProvider({ children }) {
     loadCurrentUser().catch(() => {});
   }, []);
 
-  async function login(email, password) {
+  // identifier is a phone number or an email.
+  async function login(identifier, password) {
     const guestWishlist = user ? [] : getWishlist();
-    const res = await api.post("/auth/login", { email, password });
+    // An email is also sent as "email" so the older server (before phone login was deployed) still accepts it.
+    const body = String(identifier).includes("@") ? { identifier, email: String(identifier).trim(), password } : { identifier, password };
+    const res = await api.post("/auth/login", body);
     if (user) clearLocalWishlistWithoutSync();
     setSessionToken(res.data.token);
     activeWishlistUserId.current = String(res.data.user._id || res.data.user.id);
@@ -191,9 +205,23 @@ export function AuthProvider({ children }) {
     return res.data.user;
   }
 
-  async function signup(name, email, password, phone, claimOrderId) {
+  // "Continue with Google": credential is the ID token from Google's button.
+  async function loginWithGoogle(credential) {
     const guestWishlist = user ? [] : getWishlist();
-    const res = await api.post("/auth/signup", { name, email, password, phone, claimOrderId });
+    const res = await api.post("/auth/google", { credential });
+    if (user) clearLocalWishlistWithoutSync();
+    setSessionToken(res.data.token);
+    activeWishlistUserId.current = String(res.data.user._id || res.data.user.id);
+    setUser(res.data.user);
+    pendingWishlistImport.current = { userId: activeWishlistUserId.current, slugs: guestWishlist };
+    setAuthError("");
+    return res.data.user;
+  }
+
+  // identifier is a phone number or an email.
+  async function signup(name, identifier, password, claimOrderId) {
+    const guestWishlist = user ? [] : getWishlist();
+    const res = await api.post("/auth/signup", { name, identifier, password, claimOrderId });
     if (user) clearLocalWishlistWithoutSync();
     setSessionToken(res.data.token);
     activeWishlistUserId.current = String(res.data.user._id || res.data.user.id);
@@ -214,6 +242,18 @@ export function AuthProvider({ children }) {
     setAuthError("");
   }
 
+  // Used after the emailed-code step, which signs the customer in without the password form.
+  function startSession(token, signedInUser) {
+    const guestWishlist = user ? [] : getWishlist();
+    if (user) clearLocalWishlistWithoutSync();
+    setSessionToken(token);
+    activeWishlistUserId.current = String(signedInUser._id || signedInUser.id);
+    setUser(signedInUser);
+    pendingWishlistImport.current = { userId: activeWishlistUserId.current, slugs: guestWishlist };
+    setAuthError("");
+    return signedInUser;
+  }
+
   function updateSessionToken(token) {
     if (typeof token !== "string" || !token) return;
     setSessionToken(token);
@@ -231,7 +271,7 @@ export function AuthProvider({ children }) {
   }
 
   return (
-    <AuthContext.Provider value={{ user, loading, authError, retryAuth: loadCurrentUser, login, signup, logout, refreshUser, updateCurrentUser, updateSessionToken, wishlistSlugs, wishlistLoading, wishlistError, retryWishlist: retryAccountWishlist }}>
+    <AuthContext.Provider value={{ user, loading, authError, retryAuth: loadCurrentUser, login, loginWithGoogle, signup, logout, refreshUser, startSession, updateCurrentUser, updateSessionToken, wishlistSlugs, wishlistLoading, wishlistError, retryWishlist: retryAccountWishlist }}>
       {children}
     </AuthContext.Provider>
   );

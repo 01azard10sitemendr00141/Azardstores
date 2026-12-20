@@ -102,30 +102,30 @@ export default function OrderSuccess() {
                   : "Your order was received. Track its status in Track Order; email updates may also be sent."}
         </p>
 
-        {actionMessage && <p role="status" aria-live="polite" className="mb-5 rounded-xl border border-cream/10 bg-mall-800 px-4 py-3 text-left text-xs leading-relaxed text-cream/70">{actionMessage}</p>}
+        {actionMessage && <p role="status" aria-live="polite" className="mb-5 border-l-2 border-mall-accent/60 pl-3 text-left text-xs leading-relaxed text-cream/70">{actionMessage}</p>}
 
-        {addressSaveWarning && <p role="status" className="mb-5 rounded-xl border border-amber-300/20 bg-amber-300/5 px-4 py-3 text-left text-xs leading-relaxed text-amber-100">{addressSaveWarning}</p>}
+        {addressSaveWarning && <p role="status" className="mb-5 border-l-2 border-amber-300/60 pl-3 text-left text-xs leading-relaxed text-amber-100">{addressSaveWarning}</p>}
 
         {order && (
           <>
-            <button onClick={downloadInvoice}             className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-cream/15 px-3 py-2 text-xs text-cream/70 hover:border-cream/30 mb-4 sm:min-h-0">
+            <button onClick={downloadInvoice}             className="inline-flex h-11 items-center gap-2 rounded-full border border-cream/15 px-5 text-xs text-cream/70 hover:border-cream/30 mb-4">
               <FileText size={13} /> Open invoice
             </button>
             {/* Keep the short reference visible, but copy the full ID required by tracking. */}
             <button
               onClick={copyRef}
-              className="inline-flex min-h-11 items-center gap-2 bg-mall-800 border border-cream/10 rounded-full px-4 py-2 mb-6 hover:border-cream/25 transition sm:min-h-0"
+              className="inline-flex min-h-11 items-center gap-2 rounded-full ring-1 ring-cream/10 px-4 py-2 mb-6 hover:ring-cream/25 transition"
             >
               <span className="font-mono-tag text-[10px] uppercase text-cream/40 tracking-widest">Order #{orderRef} · Copy tracking ID</span>
               {copied ? <Check size={12} className="text-emerald-400" /> : <Copy size={12} className="text-cream/30" />}
             </button>
 
             {/* Status tracker */}
-            <div className="bg-mall-800 rounded-2xl p-5 mb-6 border border-cream/8">
+            <div className="py-4 mb-6 border-y border-cream/10">
               <OrderStatusTracker status={order.status || "pending"} deliveryArea={order.deliveryArea} paymentMethod={order.paymentMethod} paymentStatus={order.paymentStatus} />
             </div>
             {valueInStoreBalance && (
-              <div role="status" className="mb-5 rounded-xl border border-amber-300/20 bg-amber-300/5 p-4 text-left">
+              <div role="status" className="mb-5 border-l-2 border-amber-300/60 pl-4 text-left">
                 <p className="text-sm font-semibold text-amber-100">Order not dispatched · value in Store Balance</p>
                 <p className="mt-1 text-xs leading-relaxed text-cream/65">
                   {order.storeBalanceClaimStatus === "pending"
@@ -141,7 +141,7 @@ export default function OrderSuccess() {
         <div className="border-t border-cream/10 mb-8" />
 
         {/* Trust signals — only claims what actually happens */}
-        {order && <div className="space-y-2 mb-6 rounded-xl border border-cream/10 bg-mall-800/70 p-4 text-left">
+        {order && <div className="space-y-2 mb-6 border-l-2 border-cream/15 pl-4 text-left">
           <p className="mb-2 font-mono-tag text-[9px] uppercase tracking-widest text-cream/40">What happens next</p>
           {[awaitingAvailability ? "We check item availability before taking payment." : null,
             awaitingAvailability ? "Track Order is the reliable place to check its status; email updates may also be sent." : null,
@@ -173,7 +173,7 @@ export default function OrderSuccess() {
             <Link
             to="/signup"
             state={{ claimOrderId: order._id, prefillName: order.guestInfo?.name, prefillEmail: order.guestInfo?.email }}
-            className="flex min-h-11 items-center justify-center gap-2 bg-mall-accent/10 border border-mall-accent/30 text-mall-accent font-medium py-3.5 rounded-xl hover:bg-mall-accent/20 transition text-sm mb-3 sm:min-h-0"
+            className="flex min-h-11 items-center justify-center gap-2 ring-1 ring-mall-accent/40 text-mall-accent font-medium h-12 rounded-full hover:bg-mall-accent/10 transition text-sm mb-3"
           >
             <UserPlus size={15} />
             {valueInStoreBalance && order.storeBalanceClaimStatus === "pending" ? "Create an account to claim Store Balance" : "Create an account to keep this order"}
@@ -194,7 +194,7 @@ export default function OrderSuccess() {
         <div className="flex flex-col sm:flex-row gap-3">
           <Link
             to="/directory"
-            className="flex min-h-11 flex-1 items-center justify-center gap-2 bg-mall-accent text-mall-900 font-semibold py-3.5 rounded-xl hover:bg-mall-accentDark transition text-sm sm:min-h-0"
+            className="flex min-h-11 flex-1 items-center justify-center gap-2 bg-mall-accent text-mall-900 font-semibold h-12 rounded-full hover:bg-mall-accentDark transition text-sm"
           >
             <ShoppingBag size={15} />
             Continue Shopping
@@ -202,7 +202,7 @@ export default function OrderSuccess() {
           <Link
             to={!order ? "/track-order" : order.user ? "/dashboard" : `/track-order/${order._id}`}
             state={order && !order.user ? trackingState : undefined}
-            className="flex min-h-11 flex-1 items-center justify-center gap-2 border border-cream/15 text-cream/60 hover:text-cream hover:border-cream/30 font-medium py-3.5 rounded-xl transition text-sm sm:min-h-0"
+            className="flex min-h-11 flex-1 items-center justify-center gap-2 ring-1 ring-cream/15 text-cream/70 hover:text-cream hover:ring-cream/30 font-medium h-12 rounded-full transition text-sm"
           >
             {!order ? "Track an order" : order.user ? "View My Orders" : "Track Order"} <ArrowRight size={13} />
           </Link>

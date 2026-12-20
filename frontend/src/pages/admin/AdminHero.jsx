@@ -8,7 +8,7 @@ import AdminStudioReturn from "../../components/admin/AdminStudioReturn";
 
 const EMPTY = {
   headline: "", supportingText: "", ctaLabel: "Explore the mall", destination: "/directory",
-  mediaType: "image", mediaUrl: "", posterUrl: "", altText: "", isActive: false, startsAt: "", endsAt: "",
+  mediaType: "image", mediaUrl: "", posterUrl: "", altText: "", isActive: false, placement: "home", startsAt: "", endsAt: "",
 };
 const field = "min-h-11 w-full bg-mall-800 border border-cream/10 rounded-lg px-3 py-2.5 text-cream text-sm placeholder-cream/25 outline-none focus:border-mall-accent";
 
@@ -87,6 +87,12 @@ function SlideForm({ initial, onSave, onCancel }) {
             <option value="/how-it-works">How it works</option>
             <option value="/delivery">Delivery information</option>
             <option value="/contact">Contact Azard Stores</option>
+          </select>
+        </div>
+        <div>
+          <label htmlFor={fieldId("placement")} className="text-xs text-cream/55">Show on</label>
+          <select id={fieldId("placement")} value={form.placement || "home"} onChange={(e) => set("placement", e.target.value)} className={`${field} mt-1.5`}>
+            <option value="home">Home page</option><option value="mall">Mall page banner</option>
           </select>
         </div>
         <div>
@@ -200,6 +206,7 @@ export default function AdminHero() {
             <div className="flex flex-wrap items-center justify-between gap-3 px-1 pt-3">
               <div className="flex flex-wrap items-center gap-2 text-xs text-cream/45">
                 <span className={`rounded-full px-2 py-1 ${slide.isActive ? "bg-emerald-400/10 text-emerald-300" : "bg-cream/5 text-cream/45"}`}>{slide.isActive ? <><Eye size={12} className="mr-1 inline" />Published</> : <><EyeOff size={12} className="mr-1 inline" />Paused</>}</span>
+                <span className="rounded-full bg-cream/5 px-2 py-1">{slide.placement === "mall" ? "Mall banner" : "Home page"}</span>
                 <span className="inline-flex items-center gap-1">{slide.mediaType === "video" ? <Video size={12} /> : <ImageIcon size={12} />}{slide.mediaType}</span>
                 {slide.startsAt && <span>Starts {new Date(slide.startsAt).toLocaleString()}</span>}
                 {slide.endsAt && <span>Ends {new Date(slide.endsAt).toLocaleString()}</span>}

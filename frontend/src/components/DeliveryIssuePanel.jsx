@@ -36,9 +36,9 @@ export default function DeliveryIssuePanel({ order, contact = "", onUpdate }) {
     }
   }
 
-  return <section className="mb-5 rounded-xl border border-amber-300/20 bg-amber-300/5 p-4 space-y-3" aria-live="polite">
+  return <section className="mb-5 border-l-2 border-amber-300/50 pl-4 space-y-3" aria-live="polite">
     <div><p className="text-sm font-semibold text-amber-100">Delivery and collection support</p><p className="mt-1 text-xs text-cream/50">Report a delay, a missing parcel, a collection problem, or an order marked delivered that you did not receive. Azard Stores will review the handover details and contact the carrier when needed.</p></div>
-    {issues.map((issue) => <div key={issue._id} className={`rounded-lg px-3 py-3 text-xs ${issue.status === "resolved" ? "border border-emerald-300/15 bg-emerald-300/5" : "bg-mall-900/50"}`}>
+    {issues.map((issue) => <div key={issue._id} className={`border-t border-cream/10 py-3 text-xs ${issue.status === "resolved" ? "border-l-2 border-l-emerald-300/40 pl-3" : ""}`}>
       <div className="flex items-center justify-between gap-3"><p className={`font-semibold ${issue.status === "resolved" ? "text-emerald-200" : "text-amber-100"}`}>{ISSUE_STATUS[issue.status] || "Under review"}</p>{issue.status === "resolved" && issue.resolvedAt && <p className="text-[10px] text-cream/35">Resolved {new Date(issue.resolvedAt).toLocaleString("en-KE")}</p>}</div>
       {issue.status === "open" && <p className="mt-1 text-cream/40">Azard Stores received your report and will review it.</p>}
       {issue.status === "investigating" && <p className="mt-1 text-cream/40">Azard Stores is checking the delivery details and will update you.</p>}
@@ -50,7 +50,7 @@ export default function DeliveryIssuePanel({ order, contact = "", onUpdate }) {
     {canReport && !hasOpenIssue && <form onSubmit={submit} className="space-y-2">
       <label htmlFor={`delivery-issue-${order._id}`} className="block text-xs text-cream/65">What went wrong?</label>
       <textarea id={`delivery-issue-${order._id}`} value={reason} onChange={(event) => setReason(event.target.value)} minLength={8} maxLength={1000} required rows={3} placeholder="Tell us what happened, including when you checked the delivery or collection." className="w-full resize-y rounded-lg border border-cream/10 bg-mall-900/70 px-3 py-2 text-xs text-cream placeholder:text-cream/25 outline-none focus:border-mall-accent" />
-      <button type="submit" disabled={saving || reason.trim().length < 8} className="inline-flex items-center gap-2 rounded-lg border border-amber-200/20 px-3 py-2 text-xs text-amber-100 disabled:opacity-50"><AlertCircle size={13}/>{saving ? "Sending report…" : "Report delivery problem"}</button>
+      <button type="submit" disabled={saving || reason.trim().length < 8} className="inline-flex h-11 items-center gap-2 rounded-full border border-amber-200/30 px-4 text-xs text-amber-100 disabled:opacity-50"><AlertCircle size={13}/>{saving ? "Sending report…" : "Report delivery problem"}</button>
       {error && <p role="alert" className="text-xs text-red-300">{error}</p>}
     </form>}
   </section>;

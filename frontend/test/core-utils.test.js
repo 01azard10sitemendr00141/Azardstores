@@ -14,6 +14,8 @@ import {
 
 test("password policy enforces minimum characters and UTF-8 byte limit", () => {
   assert.equal(isValidPassword("short"), false);
+  assert.equal(isValidPassword("1234567"), false);
+  assert.equal(isValidPassword("12345678"), true);
   assert.equal(isValidPassword("123456789012"), true);
   assert.equal(isValidPassword("😀".repeat(18)), true);
   assert.equal(isValidPassword("😀".repeat(19)), false);

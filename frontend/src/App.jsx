@@ -12,7 +12,7 @@ const Shop = lazy(() => import("./pages/Shop"));
 const Product = lazy(() => import("./pages/Product"));
 const Search = lazy(() => import("./pages/Search"));
 const Cart = lazy(() => import("./pages/Cart"));
-const Checkout = lazy(() => import("./pages/Checkout"));
+const AccountSetup = lazy(() => import("./pages/AccountSetup"));
 const StockCheck = lazy(() => import("./pages/StockCheck"));
 const StockRequest = lazy(() => import("./pages/StockRequest"));
 const OrderSuccess = lazy(() => import("./pages/OrderSuccess"));
@@ -36,7 +36,7 @@ const Cookies = lazy(() => import("./pages/Cookies"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 import AdminRoute from "./components/AdminRoute";
 import CustomerAccountRoute from "./components/CustomerAccountRoute";
-import AdminLayout from "./components/AdminLayout";
+const AdminLayout = lazy(() => import("./components/AdminLayout"));
 const AdminOverview = lazy(() => import("./pages/admin/AdminOverview"));
 const AdminFloors = lazy(() => import("./pages/admin/AdminFloors"));
 const AdminShops = lazy(() => import("./pages/admin/AdminShops"));
@@ -55,6 +55,8 @@ const AdminStockRequests = lazy(() => import("./pages/admin/AdminStockRequests")
 const AdminSuppliers = lazy(() => import("./pages/admin/AdminSuppliers"));
 const AdminCustomers = lazy(() => import("./pages/admin/AdminCustomers"));
 const AdminSettings = lazy(() => import("./pages/admin/AdminSettings"));
+const AdminStaff = lazy(() => import("./pages/admin/AdminStaff"));
+const AdminHome = lazy(() => import("./pages/admin/AdminHome"));
 const AdminAnalytics = lazy(() => import("./pages/admin/AdminAnalytics"));
 const AdminDelivery = lazy(() => import("./pages/admin/AdminDelivery"));
 
@@ -99,9 +101,10 @@ export default function App() {
         <Route path="/categories/:category/subcategories/:name" element={<AttributeProducts attribute="subcategory" parentAttribute="category" label="Subcategory" />} />
         <Route path="/collection/:name" element={<LegacyTaxonomyRoute toPrefix="/categories" />} />
         <Route path="/cart" element={<Cart />} />
+        <Route path="/finish-account" element={<AccountSetup />} />
         <Route path="/stock-check" element={<StockCheck />} />
         <Route path="/stock-request/:id" element={<StockRequest />} />
-        <Route path="/checkout" element={<Checkout />} />
+        <Route path="/checkout" element={<Navigate to="/cart" replace />} />
         <Route path="/order-success" element={<OrderSuccess />} />
         <Route path="/payment/callback" element={<PaymentCallback />} />
         <Route path="/track-order" element={<TrackOrder />} />
@@ -132,7 +135,7 @@ export default function App() {
             </AdminRoute>
           }
         >
-          <Route index element={<AdminOverview />} />
+          <Route index element={<AdminHome />} />
           <Route path="floors" element={<AdminFloors />} />
           <Route path="shops" element={<AdminShops />} />
           <Route path="categories" element={<AdminCategories />} />
@@ -152,6 +155,7 @@ export default function App() {
           <Route path="delivery" element={<AdminDelivery />} />
           <Route path="customers" element={<AdminCustomers />} />
           <Route path="settings" element={<AdminSettings />} />
+          <Route path="staff" element={<AdminStaff />} />
           <Route path="analytics" element={<AdminAnalytics />} />
         </Route>
       </Routes>

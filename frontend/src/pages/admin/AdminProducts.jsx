@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import api from "../../api/client";
 import AdminPagination from "../../components/AdminPagination";
 import AdminConfirmDialog from "../../components/admin/AdminConfirmDialog";
+import ProductContentFields from "../../components/admin/ProductContentFields";
 import ProductImportPanel from "../../components/admin/ProductImportPanel";
 import AdminLoadError from "../../components/AdminLoadError";
 import { downloadCsv } from "../../utils/downloadCsv";
@@ -16,7 +17,7 @@ import useModalAccessibility from "../../hooks/useModalAccessibility";
 
 const PURPOSES = ["work", "gaming", "travel", "home", "fitness"];
 const DEFAULT_REORDER_LEVEL = 5;
-const EMPTY = { name: "", sku: "", description: "", longDescription: "", price: "", compareAtPrice: "", images: "", shop: "", categoryId: "", subcategoryId: "", category: "", subcategory: "", brandId: "", brand: "", stock: "", reorderLevel: DEFAULT_REORDER_LEVEL, badge: "", badges: [], returnEligibility: "standard", isFlashSale: false, purposeTags: [], variants: [], status: "draft" };
+const EMPTY = { name: "", sku: "", description: "", longDescription: "", longDescriptionDoc: null, highlights: [], specs: [], inTheBox: [], price: "", compareAtPrice: "", images: "", shop: "", categoryId: "", subcategoryId: "", category: "", subcategory: "", brandId: "", brand: "", stock: "", reorderLevel: DEFAULT_REORDER_LEVEL, badge: "", badges: [], returnEligibility: "standard", isFlashSale: false, purposeTags: [], variants: [], status: "draft" };
 
 async function loadAllAdminShops() {
   const first = await api.get("/shops/admin/list", { params: { page: 1, limit: 100 } });
@@ -193,7 +194,7 @@ function ProductForm({ initial, floors, shops, categories, brands, onSave, onCan
   const formId = useId().replace(/:/g, "");
   const fieldId = (name) => `${formId}-${name}`;
   const [form, setForm] = useState(initial
-    ? { ...initial, badges: Array.isArray(initial.badges) && initial.badges.length ? initial.badges : initial.badge ? [initial.badge] : [], reorderLevel: initial.reorderLevel ?? DEFAULT_REORDER_LEVEL, images: initial.images?.join(", ") || "", purposeTags: initial.purposeTags || [], variants: (initial.variants || []).map((variant) => ({ ...variant, reorderLevel: variant.reorderLevel ?? DEFAULT_REORDER_LEVEL })) }
+    ? { ...initial, badges: Array.isArray(initial.badges) && initial.badges.length ? initial.badges : initial.badge ? [initial.badge] : [], reorderLevel: initial.reorderLevel ?? DEFAULT_REORDER_LEVEL, images: initial.images?.join(", ") || "", purposeTags: initial.purposeTags || [], longDescriptionDoc: initial.longDescriptionDoc || null, highlights: initial.highlights || [], specs: (initial.specs || []).map((r) => ({ label: r.label, value: r.value })), inTheBox: initial.inTheBox || [], variants: (initial.variants || []).map((variant) => ({ ...variant, reorderLevel: variant.reorderLevel ?? DEFAULT_REORDER_LEVEL })) }
     : EMPTY);
   const [floorId, setFloorId] = useState(String(initial?.shop?.floor?._id || initial?.shop?.floor || ""));
   const [saving, setSaving] = useState(false);
@@ -432,8 +433,7 @@ function ProductForm({ initial, floors, shops, categories, brands, onSave, onCan
           <textarea id={fieldId("description")} value={form.description} onChange={(e) => set("description", e.target.value)} rows={2} className={`${inputClass} resize-none`} />
         </div>
         <div className="sm:col-span-2">
-          <label htmlFor={fieldId("long-description")} className="font-mono-tag text-[10px] uppercase text-cream/65 tracking-widest block mb-1.5">Long Description</label>
-          <textarea id={fieldId("long-description")} value={form.longDescription || ""} onChange={(e) => set("longDescription", e.target.value)} rows={5} className={`${inputClass} resize-y`} />
+          <ProductContentFields form={form} set={set} descriptionId={fieldId("long-description")} />
         </div>
         </div>
       </section>
@@ -937,6 +937,29 @@ export default function AdminProducts() {
   const [metadataAttempt, setMetadataAttempt] = useState(0);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
+  const [tidy, setTidy] = useState(null); // { count, busy, error, done }
+
+  async function startTidy() {
+    setTidy({ count: null, busy: true, error: "", done: null });
+    try {
+      const res = await api.post("/products/admin/format-descriptions", { dryRun: true });
+      setTidy({ count: res.data.candidates, busy: false, error: "", done: null });
+    } catch (err) {
+      setTidy({ count: null, busy: false, error: err.response?.data?.message || "Could not check the descriptions.", done: null });
+    }
+  }
+
+  async function runTidy() {
+    setTidy((t) => ({ ...t, busy: true, error: "" }));
+    try {
+      const res = await api.post("/products/admin/format-descriptions", { dryRun: false });
+      clearHomeCache();
+      setTidy({ count: res.data.candidates, busy: false, error: "", done: res.data.updated });
+      load();
+    } catch (err) {
+      setTidy((t) => ({ ...t, busy: false, error: err.response?.data?.message || "Could not tidy the descriptions." }));
+    }
+  }
   const [deleteError, setDeleteError] = useState("");
 
   // Reference data for the form's dropdowns — fetched once, not paginated
@@ -1099,6 +1122,10 @@ export default function AdminProducts() {
           <h1 className="font-display text-2xl text-cream">Products</h1>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <button type="button" onClick={startTidy}
+            className="flex min-h-11 items-center justify-center gap-1.5 border border-cream/15 text-cream/70 font-semibold text-xs px-4 py-2.5 rounded-xl hover:text-cream hover:border-cream/30 transition sm:min-h-0">
+            Tidy descriptions
+          </button>
           <button type="button" onClick={() => downloadCsv(api, "/products/export", "products-export.csv")}
             className="flex min-h-11 items-center justify-center gap-1.5 border border-cream/15 text-cream/70 font-semibold text-xs px-4 py-2.5 rounded-xl hover:text-cream hover:border-cream/30 transition sm:min-h-0">
             <Download size={13} /> Export CSV
@@ -1380,6 +1407,20 @@ export default function AdminProducts() {
       )}
       <AdminPagination page={page} pages={pages} onChange={setPage} />
       {restockTarget && <ProductRestockForm product={restockTarget} shops={shops} onSubmit={handleRestock} onCancel={() => setRestockTarget(null)} />}
+      {tidy && <AdminConfirmDialog
+        title={tidy.done !== null ? "Descriptions tidied" : tidy.count === 0 ? "Nothing to tidy" : "Tidy product descriptions?"}
+        description={tidy.done !== null
+          ? `${tidy.done} product${tidy.done === 1 ? "" : "s"} now have their description split into sections, specifications and box contents.`
+          : tidy.count === null ? "Checking your products…"
+          : tidy.count === 0 ? "Every product with a description is already organised."
+          : `${tidy.count} product${tidy.count === 1 ? "" : "s"} still have a plain-text description. This splits each one into a formatted description, a specifications table and a what's in the box list. Products you already organised are left alone, and the original text is kept.`}
+        confirmLabel={tidy.done !== null || tidy.count === 0 ? "Done" : `Tidy ${tidy.count ?? ""} products`}
+        busy={tidy.busy}
+        busyLabel="Working…"
+        error={tidy.error}
+        onClose={() => !tidy.busy && setTidy(null)}
+        onConfirm={() => (tidy.done !== null || tidy.count === 0 || tidy.count === null ? setTidy(null) : runTidy())}
+      />}
       {deleteTarget && <AdminConfirmDialog title={`Permanently delete ${deleteTarget.name}?`} description="This cannot be undone. Products with order history or active reservations cannot be permanently deleted; archive them instead." busy={deleting} onClose={() => !deleting && setDeleteTarget(null)} onConfirm={handleDelete} />}
       {showMatchingArchiveConfirm && <AdminConfirmDialog
         title="Archive all matching products?"
