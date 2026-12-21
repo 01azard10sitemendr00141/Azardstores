@@ -7,7 +7,7 @@ import AdminLoadError from "../../components/AdminLoadError";
 import StoreBalanceAdjust from "../../components/admin/StoreBalanceAdjust";
 
 // ─── Customer detail view — profile + order history ────────────────────────
-function CustomerDetail({ userId, onBack }) {
+function CustomerDetail({ userId, onBack, embedded = false }) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -38,11 +38,13 @@ function CustomerDetail({ userId, onBack }) {
 
   return (
     <div>
-      <button onClick={onBack} className="flex items-center gap-1.5 text-cream/50 hover:text-cream text-xs mb-5 transition">
-        <ArrowLeft size={13} /> Back to customers
-      </button>
+      {!embedded && (
+        <button onClick={onBack} className="mb-4 inline-flex min-h-10 items-center gap-2 text-sm font-semibold text-cream/80 transition hover:text-cream">
+          <ArrowLeft size={16} aria-hidden="true" /> All customers
+        </button>
+      )}
 
-      <div className="border border-cream/10 rounded-2xl p-5 mb-6">
+      <div className="mb-6 border-b border-cream/10 pb-5">
         <h2 className="font-display text-xl text-cream mb-3">{user.name}</h2>
         <div className="grid sm:grid-cols-2 gap-3 text-sm">
           <div className="flex items-center gap-2 text-cream/60">
@@ -139,7 +141,16 @@ export default function AdminCustomers() {
       .finally(() => setLoading(false));
   }, [search, page, loadAttempt]);
 
-  if (selectedId) {
+  const [wide, setWide] = useState(() => typeof window !== "undefined" && window.matchMedia("(min-width: 1024px)").matches);
+  useEffect(() => {
+    const query = window.matchMedia("(min-width: 1024px)");
+    const onChange = (event) => setWide(event.matches);
+    query.addEventListener("change", onChange);
+    return () => query.removeEventListener("change", onChange);
+  }, []);
+  const activeId = selectedId || (wide && users[0] ? users[0].id : null);
+
+  if (selectedId && !wide) {
     return <CustomerDetail userId={selectedId} onBack={() => setSelectedId(null)} />;
   }
 
@@ -174,12 +185,14 @@ export default function AdminCustomers() {
           <p className="text-cream/30 text-sm">No customers found.</p>
         </div>
       ) : (
+        <div className={wide ? "grid grid-cols-[380px_minmax(0,1fr)] items-start gap-8" : ""}>
         <div className="divide-y divide-cream/8">
           {users.map((user) => (
             <button
               key={user.id}
               onClick={() => setSelectedId(user.id)}
-              className="w-full flex items-center justify-between gap-4 py-4 text-left hover:bg-cream/5 transition rounded-lg px-2 -mx-2"
+              aria-current={wide && activeId === user.id ? "true" : undefined}
+              className={`-mx-2 flex min-h-14 w-full items-center justify-between gap-4 border-l-2 px-3 py-3.5 text-left transition hover:bg-cream/5 ${wide && activeId === user.id ? "border-mall-accent bg-cream/[0.04]" : "border-transparent"}`}
             >
               <div className="min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
@@ -188,7 +201,7 @@ export default function AdminCustomers() {
                     <span className="font-mono-tag text-[9px] uppercase bg-mall-orange/20 text-mall-orange px-2 py-0.5 rounded-full">Admin</span>
                   )}
                 </div>
-                <p className="text-cream/40 text-xs mt-0.5">{user.email}</p>
+                <p className="mt-0.5 truncate text-xs text-cream/45">{user.phone || user.email}</p>
               </div>
               <div className="flex items-center gap-3 shrink-0">
                 {user.isEmailVerified
@@ -198,6 +211,8 @@ export default function AdminCustomers() {
               </div>
             </button>
           ))}
+        </div>
+        {wide && activeId && <div className="min-w-0 sticky top-4"><CustomerDetail key={activeId} userId={activeId} embedded onBack={() => setSelectedId(null)} /></div>}
         </div>
       )}
       <AdminPagination page={page} pages={pages} onChange={setPage} />

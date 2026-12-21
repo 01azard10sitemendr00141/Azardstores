@@ -1174,7 +1174,7 @@ export default function AdminProducts() {
         ))}
       </div>
 
-      <div className="mb-5 rounded-2xl border border-cream/10 bg-mall-900/35 p-3 sm:p-4">
+      <div className="mb-5">
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
           <label htmlFor="product-search" className="sr-only">Search products</label>
           <input
@@ -1327,7 +1327,7 @@ export default function AdminProducts() {
             />
           )}
 
-          <div className="space-y-2">
+          <div>
             {filtered.map((product) => (
               <div key={product._id}>
                 {editId === product._id ? (
@@ -1335,7 +1335,7 @@ export default function AdminProducts() {
                     <ProductForm initial={product} floors={floors} shops={shops} categories={categories} brands={brands} onSave={(form) => handleEdit(product._id, form)} onCancel={() => setEditId(null)} />
                   </div>
                 ) : (
-                  <div className="grid grid-cols-[auto_auto_minmax(0,1fr)] items-center gap-x-3 gap-y-3 rounded-xl border border-cream/10 bg-mall-900/35 p-3 transition-colors hover:bg-mall-900/55 xl:grid-cols-[auto_auto_minmax(0,1.35fr)_minmax(10rem,0.8fr)_minmax(9rem,0.75fr)_auto] xl:gap-4 xl:p-4">
+                  <div className="grid grid-cols-[auto_auto_minmax(0,1fr)] items-center gap-x-3 gap-y-3 border-b border-cream/10 py-3 transition-colors hover:bg-mall-900/30 xl:grid-cols-[auto_auto_minmax(0,1.35fr)_minmax(10rem,0.8fr)_minmax(9rem,0.75fr)_auto] xl:gap-4">
                     <label className="flex h-11 w-11 shrink-0 items-center justify-center sm:h-5 sm:w-5">
                       <input
                         type="checkbox"

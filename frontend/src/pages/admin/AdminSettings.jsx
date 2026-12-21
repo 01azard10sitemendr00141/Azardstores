@@ -125,7 +125,7 @@ export default function AdminSettings() {
         <h1 className="font-display text-2xl text-cream">Settings</h1>
       </div>
 
-      <div className="flex items-start gap-2.5 bg-emerald-500/10 border border-emerald-500/20 rounded-xl px-4 py-3 mb-6 max-w-2xl">
+      <div className="mb-6 flex max-w-2xl items-start gap-2.5 border-l-2 border-emerald-400/60 py-1 pl-3">
         <Check size={15} className="text-emerald-400 shrink-0 mt-0.5" />
         <p className="text-cream/70 text-xs leading-relaxed">
           Everything below is live: WhatsApp number, contact email, and maintenance mode all
@@ -133,27 +133,9 @@ export default function AdminSettings() {
         </p>
       </div>
 
-      <section className="mb-8 max-w-3xl rounded-2xl border border-cream/10 bg-mall-800/40 p-4 sm:p-5" aria-labelledby="readiness-heading">
-        <div className="mb-4">
-          <p className="font-mono-tag text-[9px] uppercase tracking-widest text-cream/35">Operations</p>
-          <h2 id="readiness-heading" className="mt-1 font-display text-lg text-cream">Launch configuration</h2>
-          <p className="mt-1 text-xs leading-relaxed text-cream/40">This checks whether settings are present. It does not replace live provider and delivery tests.</p>
-        </div>
-        <ul className="grid gap-2 sm:grid-cols-2">
-          {readinessItems.map((item) => {
-            const Icon = item.icon;
-            return <li key={item.label} className="rounded-xl border border-cream/8 bg-mall-900/50 p-3">
-              <div className="flex items-center justify-between gap-3">
-                <span className="inline-flex items-center gap-2 text-xs font-medium text-cream/75"><Icon size={14} className="text-mall-accent"/>{item.label}</span>
-                <span className={`text-[10px] ${item.ready ? "text-emerald-300" : "text-amber-200"}`}>{item.value}</span>
-              </div>
-              <p className="mt-1 text-[10px] leading-relaxed text-cream/35">{item.detail}</p>
-            </li>;
-          })}
-        </ul>
-      </section>
-
-      <form onSubmit={handleSave} className="max-w-lg space-y-5">
+      <div className="lg:grid lg:grid-cols-[minmax(0,30rem)_minmax(0,1fr)] lg:items-start lg:gap-12">
+      <form onSubmit={handleSave} className="max-w-lg space-y-5 lg:max-w-none">
+        <h2 className="font-display text-lg text-cream">Pickup zone and delivery</h2>
         <div>
           <label htmlFor="settings-pickup-address" className="font-mono-tag text-[9px] uppercase text-cream/40 tracking-widest block mb-1.5">Pickup zone address</label>
           <input id="settings-pickup-address" value={form.pickupZoneAddress || ""} onChange={(e) => set("pickupZoneAddress", e.target.value)} maxLength={500} placeholder="Tom Mboya Street, Dominion Expo Centre, Nairobi" className={inputClass} />
@@ -171,6 +153,7 @@ export default function AdminSettings() {
           <p className="text-cream/25 text-[10px] mt-1">Only promise what your rider can keep. Left empty, no time is shown.</p>
         </div>
 
+        <h2 className="border-t border-cream/10 pt-5 font-display text-lg text-cream">Contact</h2>
         <div>
           <label htmlFor="settings-whatsapp" className="font-mono-tag text-[9px] uppercase text-cream/40 tracking-widest block mb-1.5">WhatsApp Number</label>
           <input
@@ -204,7 +187,8 @@ export default function AdminSettings() {
           />
         </div>
 
-        <div className="flex items-center gap-3 pt-2">
+        <h2 className="border-t border-cream/10 pt-5 font-display text-lg text-cream">Site</h2>
+        <div className="flex items-center gap-3">
           <input
             type="checkbox"
             id="maintenanceMode"
@@ -225,7 +209,29 @@ export default function AdminSettings() {
         </button>
       </form>
 
-      <section className="mt-10 max-w-3xl border-t border-cream/10 pt-6" aria-labelledby="email-delivery-heading">
+
+        <div className="mt-10 min-w-0 lg:mt-0">
+      <section className="mb-8" aria-labelledby="readiness-heading">
+        <div className="mb-4">
+          <p className="font-mono-tag text-[9px] uppercase tracking-widest text-cream/35">Operations</p>
+          <h2 id="readiness-heading" className="mt-1 font-display text-lg text-cream">Launch configuration</h2>
+          <p className="mt-1 text-xs leading-relaxed text-cream/40">This checks whether settings are present. It does not replace live provider and delivery tests.</p>
+        </div>
+        <ul className="grid sm:grid-cols-2 sm:gap-x-6">
+          {readinessItems.map((item) => {
+            const Icon = item.icon;
+            return <li key={item.label} className="border-b border-cream/10 py-3">
+              <div className="flex items-center justify-between gap-3">
+                <span className="inline-flex items-center gap-2 text-xs font-medium text-cream/75"><Icon size={14} className="text-mall-accent"/>{item.label}</span>
+                <span className={`text-[10px] ${item.ready ? "text-emerald-300" : "text-amber-200"}`}>{item.value}</span>
+              </div>
+              <p className="mt-1 text-[10px] leading-relaxed text-cream/35">{item.detail}</p>
+            </li>;
+          })}
+        </ul>
+      </section>
+
+      <section className="border-t border-cream/10 pt-6" aria-labelledby="email-delivery-heading">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <p className="font-mono-tag text-[9px] uppercase tracking-widest text-cream/35">Operations</p>
@@ -237,7 +243,7 @@ export default function AdminSettings() {
 
         {emailQueueError && <p role="alert" className="mt-4 rounded-lg border border-red-300/15 bg-red-300/5 px-3 py-2 text-xs text-red-200">{emailQueueError}</p>}
         {emailQueueLoading && !emailQueue ? <p className="mt-4 text-xs text-cream/40">Loading email queue…</p> : emailQueue && <>
-          {!emailQueue.deliveryConfigured && <p role="status" className="mt-4 rounded-lg border border-amber-300/15 bg-amber-300/5 px-3 py-2 text-xs text-amber-100">SMTP is not configured. Order emails remain queued until EMAIL_USER and EMAIL_PASS are set on the backend.</p>}
+          {!emailQueue.deliveryConfigured && <p role="status" className="mt-4 rounded-lg border border-amber-300/15 bg-amber-300/5 px-3 py-2 text-xs text-amber-100">Email sending is not set up. Order emails stay queued until BREVO_API_KEY (or EMAIL_USER and EMAIL_PASS) is set on the backend.</p>}
           <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
             {[['Queued', emailQueue.counts.queued], ['Sending', emailQueue.counts.sending], ['Failed', emailQueue.counts.failed], ['Sent', emailQueue.counts.sent]].map(([label, count]) => <div key={label} className="rounded-xl border border-cream/8 bg-mall-800/60 px-3 py-3"><p className="font-mono-tag text-[9px] uppercase tracking-widest text-cream/35">{label}</p><p className="mt-1 font-display text-xl text-cream">{Number(count || 0).toLocaleString()}</p></div>)}
           </div>
@@ -254,6 +260,8 @@ export default function AdminSettings() {
           </div>
         </>}
       </section>
+        </div>
+      </div>
     </div>
   );
 }
