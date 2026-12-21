@@ -1,7 +1,7 @@
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useEffect, useRef, useState } from "react";
 import {
-  LayoutDashboard, Layers, Store, Package, ShoppingBag, LogOut, Tag, Award, Users, Settings, BarChart3, Sparkles, Home, Menu, X, Truck, ClipboardList, ArrowRightLeft, Warehouse, PanelLeftClose, PanelLeftOpen,
+  LayoutDashboard, Layers, Store, Package, ShoppingBag, LogOut, Tag, Award, Users, Settings, BarChart3, Sparkles, Home, Menu, X, Truck, ClipboardList, ArrowRightLeft, Warehouse, PanelLeftClose, PanelLeftOpen, Inbox as InboxIcon, MoreHorizontal,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 
@@ -34,6 +34,13 @@ const NAV_GROUPS = [
   ] },
 ];
 
+const LEVEL_NAMES = { owner: "Owner", manager: "Manager", orders: "Orders staff", stock: "Stock staff" };
+const TAB_LINKS = [
+  { perm: "orders", to: "/admin/stock-requests", label: "Inbox", icon: InboxIcon },
+  { perm: "orders", to: "/admin/orders", label: "Orders", icon: ShoppingBag },
+  { perm: "stock", to: "/admin/products", label: "Products", icon: Package },
+];
+
 export default function AdminLayout() {
   const { user, logout } = useAuth();
   // Each staff level only sees the areas it may use (the server enforces this too).
@@ -41,6 +48,8 @@ export default function AdminLayout() {
   const visibleGroups = NAV_GROUPS
     .map((group) => ({ ...group, links: group.links.filter((link) => !link.perm || permissions.includes(link.perm)) }))
     .filter((group) => group.links.length > 0);
+  const tabLinks = TAB_LINKS.filter((link) => permissions.includes(link.perm));
+  const levelName = LEVEL_NAMES[user?.staffLevel] || "Staff";
   const navigate = useNavigate();
   const location = useLocation();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -158,21 +167,10 @@ export default function AdminLayout() {
             <p className="font-mono-tag text-[8px] uppercase tracking-[0.2em] text-mall-orange">Admin</p>
             <p className="font-display text-sm leading-tight text-cream">Azard Stores</p>
           </div>
-          <button
-            ref={mobileMenuButtonRef}
-            type="button"
-            aria-expanded={mobileNavOpen}
-            aria-controls="mobile-admin-navigation"
-            aria-label={mobileNavOpen ? "Close admin navigation" : "Open admin navigation"}
-            onClick={() => setMobileNavOpen((open) => !open)}
-            className="flex min-h-10 items-center gap-2 rounded-lg border border-cream/10 bg-mall-800 px-3 py-2 text-cream/80 transition hover:border-cream/15 hover:text-cream"
-          >
-            {mobileNavOpen ? <X size={16} aria-hidden="true" /> : <Menu size={16} aria-hidden="true" />}
-            <span className="text-xs font-medium">Menu</span>
-          </button>
+          <span className="rounded-md bg-mall-800 px-2.5 py-1 font-mono-tag text-[10px] uppercase tracking-[0.12em] text-cream/70">{levelName}</span>
         </div>
         {mobileNavOpen && (
-          <div id="mobile-admin-navigation" className="mt-3 max-h-[calc(100dvh-4.5rem)] overflow-y-auto overscroll-contain border-t border-cream/10 pt-3">
+          <div id="mobile-admin-navigation" className="mt-3 max-h-[calc(100dvh-9rem)] overflow-y-auto overscroll-contain border-t border-cream/10 pt-3">
             <nav aria-label="Admin navigation" className="space-y-3">
               {visibleGroups.map((group) => (
                 <section key={group.label} aria-labelledby={`mobile-nav-${group.label}`}>
@@ -222,8 +220,31 @@ export default function AdminLayout() {
         )}
       </div>
 
+      {/* ── Phone bottom bar ─────────────────────────────────────── */}
+      <nav aria-label="Admin main" className="fixed inset-x-0 bottom-0 z-50 flex border-t border-cream/10 bg-mall-900 pb-[env(safe-area-inset-bottom)] md:hidden">
+        {tabLinks.map((link) => {
+          const Icon = link.icon;
+          return (
+            <NavLink key={link.to} to={link.to} onClick={() => setMobileNavOpen(false)} className={({ isActive }) => `relative flex min-h-[56px] flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-semibold ${isActive && !mobileNavOpen ? "text-cream" : "text-cream/55"}`}>
+              {({ isActive }) => (
+                <>
+                  <Icon size={20} strokeWidth={1.9} aria-hidden="true" />
+                  <span>{link.label}</span>
+                  {isActive && !mobileNavOpen && <span aria-hidden="true" className="absolute inset-x-4 top-0 h-[3px] rounded-b bg-mall-accent" />}
+                </>
+              )}
+            </NavLink>
+          );
+        })}
+        <button ref={mobileMenuButtonRef} type="button" aria-expanded={mobileNavOpen} aria-controls="mobile-admin-navigation" onClick={() => setMobileNavOpen((open) => !open)} className={`relative flex min-h-[56px] flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-semibold ${mobileNavOpen ? "text-cream" : "text-cream/55"}`}>
+          <MoreHorizontal size={20} strokeWidth={1.9} aria-hidden="true" />
+          <span>More</span>
+          {mobileNavOpen && <span aria-hidden="true" className="absolute inset-x-4 top-0 h-[3px] rounded-b bg-mall-accent" />}
+        </button>
+      </nav>
+
       {/* ── Main content ──────────────────────────────────────────── */}
-      <main className="min-h-screen min-w-0 flex-1 overflow-auto pt-16 md:pt-0">
+      <main className="min-h-screen min-w-0 flex-1 overflow-auto pt-16 pb-20 md:pt-0 md:pb-0">
         <div className={`sticky top-0 z-30 border-b border-cream/10 bg-mall-900/95 backdrop-blur ${desktopNavOpen ? "hidden" : "hidden md:block"}`}>
           <div className="mx-auto flex max-w-5xl justify-start px-4 py-2 sm:px-6">
             <button
