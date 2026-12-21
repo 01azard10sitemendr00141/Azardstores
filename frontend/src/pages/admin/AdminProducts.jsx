@@ -917,7 +917,10 @@ export default function AdminProducts() {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [categoryFilter, setCategoryFilter] = useState("");
-  const [inventoryFilter, setInventoryFilter] = useState("all");
+  const [inventoryFilter, setInventoryFilter] = useState(() => {
+    const wanted = new URLSearchParams(window.location.search).get("inventory");
+    return ["in_stock", "low_stock", "out_of_stock", "needs_restock"].includes(wanted) ? wanted : "all";
+  });
   const [floorFilter, setFloorFilter] = useState("");
   const [shopFilter, setShopFilter] = useState("");
   const [page, setPage] = useState(1);
