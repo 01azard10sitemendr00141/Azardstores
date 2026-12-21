@@ -511,19 +511,11 @@ export default function AdminOrders() {
           aria-label="Search orders by customer name"
           className="min-h-10 min-w-0 flex-1 rounded-lg border border-cream/10 bg-mall-800 px-3 py-2 text-sm text-cream outline-none transition placeholder:text-cream/35 focus:border-mall-accent"
         />
-        <div className="w-[44%] max-w-52 shrink-0 sm:w-44 sm:max-w-none">
-          <label htmlFor="order-status-filter" className="sr-only">Filter orders by status</label>
-          <select
-            id="order-status-filter"
-            value={filterStatus}
-            onChange={(event) => setStatusFilter(event.target.value)}
-            className="min-h-10 w-full rounded-lg border border-cream/15 bg-mall-800 px-2.5 text-xs text-cream outline-none focus:border-mall-accent"
-          >
-            <option value="">All statuses</option>
-            <option value="loading">Loading zone</option>
-            {STATUSES.map((status) => <option key={status} value={status}>{STATUS_CONFIG[status].label}</option>)}
-          </select>
-        </div>
+      </div>
+      <div role="tablist" aria-label="Order stages" className="-mx-1 mb-3 flex gap-2 overflow-x-auto px-1 pb-1">
+        {[["", "All"], ["confirmed", "Preparing"], ["shipped", "Shipped"], ["ready_for_collection", "Ready to collect"], ["collected", "Collected"], ["delivered", "Delivered"], ["pending", "Awaiting stock"], ["cancelled", "Cancelled"], ["loading", "Loading zone"]].map(([value, label]) => (
+          <button key={value || "all"} type="button" role="tab" aria-selected={filterStatus === value} onClick={() => setStatusFilter(value)} className={`h-9 shrink-0 rounded-full border px-4 text-[13px] font-semibold ${filterStatus === value ? "border-cream bg-cream text-mall-900" : "border-cream/15 text-cream"}`}>{label}</button>
+        ))}
       </div>
       {filterStatus === "loading" && <p className="mb-4 rounded-xl border border-mall-accent/15 bg-mall-accent/5 px-3 py-2 text-xs leading-relaxed text-cream/60">Orders enter this queue automatically when payment is confirmed and the reservation is still active. Cash-on-delivery orders stay in the regular order list because payment is collected at handover.</p>}
 
@@ -576,6 +568,13 @@ export default function AdminOrders() {
               return STATUSES.includes(status);
             });
             const availableStatuses = [order.status, ...nextStatuses];
+            const isPickupOrder = order.deliveryArea === "pickup";
+            const PRIMARY = isPickupOrder
+              ? { confirmed: ["ready_for_collection", "Mark ready to collect"], ready_for_collection: ["collected", "Customer collected"] }
+              : order.deliveryArea === "other"
+                ? { confirmed: ["shipped", "Send to parcel service"], shipped: ["ready_for_collection", "Parcel ready at the office"], ready_for_collection: ["collected", "Customer collected"] }
+                : { confirmed: ["delivered", isCod ? "Delivered · record cash" : "Mark delivered"] };
+            const primary = PRIMARY[order.status] && nextStatuses.includes(PRIMARY[order.status][0]) ? PRIMARY[order.status] : null;
             const inconsistentCodParcel = isCod && order.deliveryArea !== "pickup" && ["shipped", "ready_for_collection", "collected"].includes(order.status);
             const inconsistentUnpaidFulfillment = !isCod && order.paymentStatus !== "paid" && ["shipped", "ready_for_collection", "collected", "delivered"].includes(order.status);
             const linkedReplacement = order.replacementOrder && typeof order.replacementOrder === "object" ? order.replacementOrder : null;
@@ -585,7 +584,7 @@ export default function AdminOrders() {
               || (order.adminReviewFlags?.length > 0);
 
             return (
-              <article key={order._id} className="my-2.5 min-w-0 overflow-hidden rounded-xl border border-cream/10 bg-mall-900/35 sm:my-0 sm:rounded-none sm:border-0 sm:border-b sm:border-cream/8 sm:bg-transparent">
+              <article key={order._id} className="min-w-0 overflow-hidden border-b border-cream/10">
                 {/* Responsive order summary */}
                 <div className="sm:hidden">
                   <button
@@ -671,6 +670,12 @@ export default function AdminOrders() {
                     {isOpen ? "Close" : "Details"} <ChevronRight size={14} aria-hidden="true" className={`transition-transform ${isOpen ? "rotate-90" : ""}`} />
                   </span>
                 </button>
+
+                {primary && !isOpen && (
+                  <div className="px-3 pb-3 sm:flex sm:justify-end">
+                    <button type="button" disabled={updating === order._id} onClick={() => updateStatus(order._id, primary[0])} className="h-11 w-full rounded-xl bg-mall-accent px-5 text-sm font-bold text-mall-900 disabled:opacity-50 sm:w-auto">{updating === order._id ? "Saving…" : primary[1]}</button>
+                  </div>
+                )}
 
                 {/* Full details stay in the document only while requested, keeping the list scannable. */}
                 {isOpen && (
