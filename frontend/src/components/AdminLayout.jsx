@@ -86,7 +86,7 @@ export default function AdminLayout() {
     <div className="min-h-screen bg-mall-900 flex">
 
       {/* ── Sidebar ───────────────────────────────────────────────── */}
-      <aside id="desktop-admin-sidebar" className={`${desktopNavOpen ? "hidden md:flex" : "hidden"} sticky top-0 h-screen w-56 shrink-0 flex-col border-r border-cream/10 bg-mall-900 px-3 py-5`}>
+      <aside id="desktop-admin-sidebar" className={`${desktopNavOpen ? "hidden md:flex" : "hidden"} sticky top-0 h-screen w-[72px] shrink-0 flex-col border-r border-cream/10 bg-mall-900 px-2 py-5 lg:w-56 lg:px-3`}>
         {/* Brand */}
         <button
           type="button"
@@ -94,20 +94,21 @@ export default function AdminLayout() {
           aria-controls="desktop-admin-sidebar"
           aria-label="Toggle admin sidebar"
           onClick={() => setDesktopNavOpen((open) => !open)}
-          className="mb-6 flex h-12 w-full items-center justify-between border-b border-cream/8 px-3 pb-4 text-left transition hover:bg-mall-800/35 focus-visible:outline focus-visible:outline-2 focus-visible:outline-mall-accent"
+          className="mb-6 flex h-12 w-full items-center justify-center border-b border-cream/8 px-0 pb-4 text-left lg:justify-between lg:px-3 transition hover:bg-mall-800/35 focus-visible:outline focus-visible:outline-2 focus-visible:outline-mall-accent"
         >
-          <span className="min-w-0">
+          <span aria-hidden="true" className="font-display text-lg text-cream lg:hidden">A</span>
+          <span className="hidden min-w-0 lg:block">
             <span className="mb-1 block font-mono-tag text-[9px] uppercase tracking-[0.22em] text-mall-orange">Admin Panel</span>
             <span className="block font-display text-[16px] leading-none text-cream">Azard Stores</span>
           </span>
-          <PanelLeftClose size={17} aria-hidden="true" className="shrink-0 text-cream/45" />
+          <PanelLeftClose size={17} aria-hidden="true" className="hidden shrink-0 text-cream/45 lg:block" />
         </button>
 
         {/* Nav */}
         <nav aria-label="Admin navigation" className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-0.5 pb-4 pr-1">
           {visibleGroups.map((group) => (
             <section key={group.label} aria-labelledby={`desktop-nav-${group.label}`}>
-              <p id={`desktop-nav-${group.label}`} className="mb-2 px-3 font-mono-tag text-[9px] uppercase tracking-[0.18em] text-cream/45">{group.label}</p>
+              <p id={`desktop-nav-${group.label}`} className="mb-2 hidden px-3 font-mono-tag text-[9px] uppercase tracking-[0.18em] text-cream/45 lg:block">{group.label}</p>
               <div className="space-y-1">
                 {group.links.map((link) => {
                   const Icon = link.icon;
@@ -116,11 +117,12 @@ export default function AdminLayout() {
                       key={link.to}
                       to={link.to}
                       end={link.end}
-                      aria-label={link.to === "/admin/homepage" && isHomepageArea ? "Homepage Studio, current section" : undefined}
+                      title={link.label}
+                      aria-label={link.to === "/admin/homepage" && isHomepageArea ? "Homepage Studio, current section" : link.label}
                       aria-current={link.to === "/admin/homepage" && isHomepageArea ? "page" : undefined}
                       className={({ isActive }) => {
                         const current = isActive || (link.to === "/admin/homepage" && isHomepageArea);
-                        return `group flex min-h-10 items-center gap-3 rounded-xl border px-2.5 py-2 text-[13px] font-medium transition-colors duration-150 ${
+                        return `group flex min-h-10 items-center justify-center gap-3 rounded-xl border px-2.5 py-2 lg:justify-start text-[13px] font-medium transition-colors duration-150 ${
                           current
                             ? "border-mall-accent/35 bg-mall-accent/12 text-cream shadow-[inset_3px_0_0_#1683FF]"
                             : "border-transparent text-cream/60 hover:border-cream/8 hover:bg-mall-800/80 hover:text-cream focus-visible:bg-mall-800"
@@ -135,7 +137,7 @@ export default function AdminLayout() {
                           (link.to === "/admin/homepage" && isHomepageArea) ? "text-mall-accent" : ""
                         }`}
                       />
-                      <span className="truncate">{link.label}</span>
+                      <span className="hidden truncate lg:inline">{link.label}</span>
                     </NavLink>
                   );
                 })}
@@ -146,15 +148,18 @@ export default function AdminLayout() {
 
         {/* User + logout */}
         <div className="mt-auto border-t border-cream/10 pt-3">
-          <div className="rounded-xl border border-cream/8 bg-mall-800/70 px-3 py-3">
-            <p className="mb-1 truncate text-xs font-semibold text-cream/85">{user?.name}</p>
-            <p className="mb-3 truncate text-[10px] text-cream/40">{user?.email}</p>
+          <div className="rounded-xl border border-cream/8 bg-mall-800/70 px-1.5 py-2 lg:px-3 lg:py-3">
+            <p className="mb-1 hidden truncate text-xs font-semibold text-cream/85 lg:block">{user?.name}</p>
+            <p className="mb-1 hidden truncate text-[10px] text-cream/40 lg:block">{user?.email}</p>
+            <p className="mb-3 hidden font-mono-tag text-[9px] uppercase tracking-[0.12em] text-mall-accent lg:block">{levelName}</p>
             <button
               type="button"
               onClick={handleLogout}
-              className="flex min-h-9 w-full items-center justify-center gap-2 rounded-lg border border-red-300/15 bg-red-400/5 px-3 text-xs font-medium text-red-300 transition hover:border-red-300/25 hover:bg-red-400/10 hover:text-red-200"
+              title="Log out"
+              aria-label="Log out"
+              className="flex min-h-9 w-full items-center justify-center gap-2 rounded-lg border border-red-300/15 bg-red-400/5 px-1 text-xs font-medium text-red-300 transition hover:border-red-300/25 hover:bg-red-400/10 hover:text-red-200 lg:px-3"
             >
-              <LogOut size={13} aria-hidden="true" /> Log out
+              <LogOut size={13} aria-hidden="true" /> <span className="hidden lg:inline">Log out</span>
             </button>
           </div>
         </div>
@@ -246,7 +251,7 @@ export default function AdminLayout() {
       {/* ── Main content ──────────────────────────────────────────── */}
       <main className="min-h-screen min-w-0 flex-1 overflow-auto pt-16 pb-20 md:pt-0 md:pb-0">
         <div className={`sticky top-0 z-30 border-b border-cream/10 bg-mall-900/95 backdrop-blur ${desktopNavOpen ? "hidden" : "hidden md:block"}`}>
-          <div className="mx-auto flex max-w-5xl justify-start px-4 py-2 sm:px-6">
+          <div className="mx-auto flex max-w-6xl justify-start 2xl:max-w-7xl px-4 py-2 sm:px-6">
             <button
               type="button"
               aria-expanded={false}
@@ -263,7 +268,7 @@ export default function AdminLayout() {
             </button>
           </div>
         </div>
-        <div className="mx-auto max-w-5xl px-4 pb-8 pt-4 sm:px-6 sm:pt-8">
+        <div className="mx-auto w-full max-w-6xl px-4 pb-8 pt-4 sm:px-6 sm:pt-8 2xl:max-w-7xl">
           <Outlet />
         </div>
       </main>
