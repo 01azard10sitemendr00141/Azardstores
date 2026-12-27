@@ -1119,10 +1119,10 @@ export default function AdminProducts() {
 
   return (
     <div>
-      <div className="mb-6 flex flex-wrap items-start justify-between gap-4 border-b border-cream/10 pb-4">
+      <div className="mb-4 flex flex-wrap items-end justify-between gap-3 border-b border-cream/10 pb-4">
         <div>
-          <p className="font-mono-tag text-[10px] uppercase text-mall-orange tracking-widest mb-0.5">Admin</p>
-          <h1 className="font-display text-2xl text-cream">Products</h1>
+          <p className="font-mono-tag text-[10px] uppercase tracking-[0.16em] text-mall-accent">Admin</p>
+          <h1 className="mt-1 font-display text-[28px] leading-none text-cream">Products</h1>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <button type="button" onClick={startTidy}

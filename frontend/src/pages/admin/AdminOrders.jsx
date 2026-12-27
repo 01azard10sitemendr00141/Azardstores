@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "../../context/AuthContext";
+import { FilterPills } from "../../components/admin/AdminUI";
 import { Link, useSearchParams } from "react-router-dom";
 import { ShoppingBag, ChevronRight, Clock, CheckCircle, Truck, XCircle, Package, Download } from "lucide-react";
 import AdminPickupPanel from "../../components/admin/AdminPickupPanel";
@@ -527,11 +528,7 @@ export default function AdminOrders() {
           className="min-h-10 min-w-0 flex-1 rounded-lg border border-cream/10 bg-mall-800 px-3 py-2 text-sm text-cream outline-none transition placeholder:text-cream/35 focus:border-mall-accent"
         />
       </div>
-      <div role="tablist" aria-label="Order stages" className="-mx-1 mb-3 flex gap-2 overflow-x-auto px-1 pb-1">
-        {[["", "All"], ["confirmed", "Preparing"], ["shipped", "Shipped"], ["ready_for_collection", "Ready to collect"], ["collected", "Collected"], ["delivered", "Delivered"], ["cancel_requests", "Cancel requests"], ["pending", "Awaiting stock"], ["cancelled", "Cancelled"], ["loading", "Loading zone"]].map(([value, label]) => (
-          <button key={value || "all"} type="button" role="tab" aria-selected={filterStatus === value} onClick={() => setStatusFilter(value)} className={`h-9 shrink-0 rounded-full border px-4 text-[13px] font-semibold ${filterStatus === value ? "border-cream bg-cream text-mall-900" : "border-cream/15 text-cream"}`}>{label}</button>
-        ))}
-      </div>
+      <FilterPills label="Order stages" value={filterStatus} onChange={setStatusFilter} items={[["", "All"], ["confirmed", "Preparing"], ["shipped", "Shipped"], ["ready_for_collection", "Ready to collect"], ["collected", "Collected"], ["delivered", "Delivered"], ["cancel_requests", "Cancel requests"], ["pending", "Awaiting stock"], ["cancelled", "Cancelled"], ["loading", "Loading zone"]].map(([value, label]) => ({ value, label }))} />
       {filterStatus === "loading" && <p className="mb-4 rounded-xl border border-mall-accent/15 bg-mall-accent/5 px-3 py-2 text-xs leading-relaxed text-cream/60">Orders enter this queue automatically when payment is confirmed and the reservation is still active. Cash-on-delivery orders stay in the regular order list because payment is collected at handover.</p>}
 
       {loading ? (
@@ -695,7 +692,10 @@ export default function AdminOrders() {
                 {/* Full details stay in the document only while requested, keeping the list scannable. */}
                 {isOpen && (
                   <section id={`order-details-${order._id}`} aria-label={`Details for order ${order._id.slice(-6).toUpperCase()}`} className="min-w-0 border-t border-cream/10 px-3 py-4 sm:px-4 lg:px-6">
-                    <div className="mb-4 grid gap-3 rounded-lg border border-cream/8 bg-mall-800/50 p-3 sm:grid-cols-2 lg:grid-cols-3">
+                    {primary && order.staffCancelRequest?.status !== "pending" && (
+                      <button type="button" disabled={updating === order._id} onClick={() => updateStatus(order._id, primary[0])} className="mb-4 h-12 w-full rounded-xl bg-mall-accent px-5 text-sm font-bold text-mall-900 disabled:opacity-50 sm:w-auto">{updating === order._id ? "Saving…" : primary[1]}</button>
+                    )}
+                    <div className="mb-4 grid gap-4 border-b border-cream/10 pb-4 sm:grid-cols-2 lg:grid-cols-3">
                       <div className="min-w-0 text-xs"><p className="mb-1 font-mono-tag text-[9px] uppercase tracking-wider text-cream/35">Customer</p><p className="break-words text-cream/80">{customerName}</p><p className="break-all text-cream/55">{customerEmail || "Email not provided"}</p><p className="break-words text-cream/55">{customerPhone || "Phone not provided"}</p></div>
                       <div className="text-xs"><p className="mb-1 font-mono-tag text-[9px] uppercase tracking-wider text-cream/35">Order</p><p className="text-cream/70">{new Date(order.createdAt).toLocaleString("en-KE")} · {order.channel}</p><p className="text-cream/55">{order.items?.length || 0} item line{order.items?.length !== 1 ? "s" : ""}</p>{Number(order.storeBalanceApplied) > 0 && <p className="text-mall-accent">KSh {Number(order.storeBalanceApplied).toLocaleString()} store balance used</p>}{order.storeBalanceCreditedAt && <p className="text-emerald-300">KSh {storeBalanceCreditAmount(order).toLocaleString()} returned to store balance</p>}{order.storeBalanceClaimStatus === "pending" && <p className="text-amber-200">Guest balance awaiting verified account claim</p>}{order.storeBalanceClaimStatus === "claimed" && <p className="text-emerald-200">Guest balance claim complete</p>}</div>
                       <div className="min-w-0 sm:col-span-2 lg:col-span-1"><label htmlFor={`order-status-${order._id}`} className="mb-1 block font-mono-tag text-[9px] uppercase tracking-wider text-cream/45">Update order status</label><select id={`order-status-${order._id}`} value={order.status} disabled={updating === order._id} onChange={(event) => updateStatus(order._id, event.target.value)} className="min-h-11 w-full rounded-lg border border-cream/15 bg-mall-800 px-3 py-2 text-sm text-cream outline-none focus:border-mall-accent disabled:opacity-50">{availableStatuses.map((status) => <option key={status} value={status}>{status === "delivered" && isCod ? "Delivered · record cash received" : STATUS_CONFIG[status].label}</option>)}</select></div>
@@ -756,7 +756,6 @@ export default function AdminOrders() {
                           : order.stockNeedsReservation
                             ? "not reserved yet · awaiting availability confirmation"
                             : "no active reservation record"}</p>
-                    {order.events?.length > 0 && <div className="border-l border-cream/15 pl-3 space-y-2">{[...order.events].reverse().map((event, index) => <div key={`${event.type}-${index}`}><p className="text-xs text-cream/70 capitalize">{orderEventLabel(event)}</p>{orderEventNote(event) && <p className="text-[11px] text-cream/40">{orderEventNote(event)}</p>}<p className="text-[10px] text-cream/25">{new Date(event.createdAt).toLocaleString("en-KE")}</p></div>)}</div>}
                     {order.cancellationRequests?.map((request) => (
                       <div key={request._id} className="rounded-xl border border-amber-300/20 bg-amber-300/5 p-3 text-xs space-y-2">
                         <p className="font-semibold text-amber-100">Customer cancellation request · {request.status}</p>
@@ -869,6 +868,7 @@ export default function AdminOrders() {
                       <div className="flex justify-between text-cream/40 mt-1"><span>Delivery</span><span>KSh {Number(order.deliveryFee || 0).toLocaleString()}</span></div>
                       <div className="flex justify-between text-cream mt-2 font-semibold"><span>Order total</span><span>KSh {Number(order.totalAmount || 0).toLocaleString()}</span></div>
                     </div>
+                    {order.events?.length > 0 && <details className="mt-5 border-t border-cream/10 pt-3"><summary className="min-h-10 cursor-pointer py-2 text-sm font-semibold text-cream/80">Order history ({order.events.length})</summary><div className="mt-2 space-y-2 border-l border-cream/15 pl-3">{[...order.events].reverse().map((event, index) => <div key={`${event.type}-${index}`}><p className="text-xs text-cream/70 capitalize">{orderEventLabel(event)}</p>{orderEventNote(event) && <p className="text-[11px] text-cream/40">{orderEventNote(event)}</p>}<p className="text-[10px] text-cream/25">{new Date(event.createdAt).toLocaleString("en-KE")}</p></div>)}</div></details>}
                   </div>
                   </section>
                 )}

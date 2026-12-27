@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { FilterPills } from "../../components/admin/AdminUI";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -305,13 +306,7 @@ export default function AdminStockRequests() {
         <div className={wide ? "grid grid-cols-[380px_minmax(0,1fr)] items-start gap-6" : ""}>
           {(wide || !showingDetail) && (
             <section aria-label="Requests">
-              <div role="tablist" aria-label="Request filters" className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-3">
-                {[["todo", "To check"], ["customer", "Customer"], ["quoted", "Quoted"], ["closed", "Closed"], ["all", "All"]].map(([key, label]) => (
-                  <button key={key} type="button" role="tab" aria-selected={filter === key} onClick={() => { setFilter(key); setSelectedId(""); }} className={`h-9 shrink-0 rounded-full border px-4 text-[13px] font-semibold ${filter === key ? "border-cream bg-cream text-mall-900" : "border-cream/15 text-cream"}`}>
-                    {label}<span className="ml-1.5 opacity-70">{filterCounts[key]}</span>
-                  </button>
-                ))}
-              </div>
+              <FilterPills label="Request filters" value={filter} onChange={(key) => { setFilter(key); setSelectedId(""); }} items={[["todo", "To check"], ["customer", "Customer"], ["quoted", "Quoted"], ["closed", "Closed"], ["all", "All"]].map(([value, label]) => ({ value, label, count: filterCounts[value] }))} />
               <label className="relative mb-2 block">
                 <span className="sr-only">Search stock requests</span>
                 <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-cream/35" />

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Users, Mail, Phone, CheckCircle, XCircle, ChevronRight, ArrowLeft, ArrowUpRight, Package } from "lucide-react";
 import { Link } from "react-router-dom";
 import api from "../../api/client";
+import { PageHeader } from "../../components/admin/AdminUI";
 import AdminPagination from "../../components/AdminPagination";
 import AdminLoadError from "../../components/AdminLoadError";
 import StoreBalanceAdjust from "../../components/admin/StoreBalanceAdjust";
@@ -156,13 +157,7 @@ export default function AdminCustomers() {
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-6 pb-4 border-b border-cream/10">
-        <div>
-          <p className="font-mono-tag text-[10px] uppercase text-mall-orange tracking-widest mb-0.5">Admin</p>
-          <h1 className="font-display text-2xl text-cream">Customers</h1>
-        </div>
-        <p className="font-mono-tag text-[10px] uppercase text-cream/30 tracking-widest">{total} total</p>
-      </div>
+      <PageHeader title="Customers" meta={`${total} total`} />
 
       <div className="mb-5">
         <input
