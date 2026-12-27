@@ -6,6 +6,7 @@ const Order = require("../models/Order");
 const Product = require("../models/Product");
 const Shop = require("../models/Shop");
 const User = require("../models/User");
+const mongoose = require("mongoose");
 const Settings = require("../models/Settings");
 const StockRequest = require("../models/StockRequest");
 const { protect, requireRole, optionalAuth, requirePermission } = require("../middleware/auth");
@@ -646,6 +647,21 @@ router.post(
 
 // GET /api/orders/my - logged-in user's own order history
 // GET /api/orders/export - admin only. Exports all orders as CSV.
+// GET /api/orders/:id/admin-view - one order for the admin order page
+router.get("/:id/admin-view", protect, requirePermission("orders"), async (req, res, next) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) return res.status(404).json({ message: "Order not found" });
+    const order = await Order.findOne({ $and: [adminOrdersVisibilityFilter(), { _id: req.params.id }] })
+      .populate("user", "name email phone storeBalance")
+      .populate("items.loadedBy", "name")
+      .populate("replacementOrder", "status totalAmount paymentStatus replacementPriceDifference storeBalanceApplied storeBalanceStatus");
+    if (!order) return res.status(404).json({ message: "Order not found" });
+    res.json(await withReviewFlags(order));
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.get("/export", protect, requirePermission("orders"), async (req, res, next) => {
   try {
     const orders = await Order.find(adminOrdersVisibilityFilter()).populate("user", "name email").sort({ createdAt: -1 });
@@ -1126,7 +1142,7 @@ async function notifyCancelApprovers(order, requester, reason) {
   }).select("email");
   const code = String(order._id).slice(-6).toUpperCase();
   const clientUrl = (process.env.CLIENT_URL || "").replace(/\/$/, "");
-  const text = `${requester.name || "Orders staff"} asked to cancel order #${code}.\nReason: ${reason}\n\nThe order stays as it is until you approve or decline it in Admin > Orders > Cancel requests.${clientUrl ? `\n${clientUrl}/admin/orders` : ""}`;
+  const text = `${requester.name || "Orders staff"} asked to cancel order #${code}.\nReason: ${reason}\n\nThe order stays as it is until you approve or decline it in Admin > Orders, under "Needs you".${clientUrl ? `\n${clientUrl}/admin/orders` : ""}`;
   await Promise.all(approvers.filter((user) => user.email).map((user) => sendEmail({ to: user.email, subject: `Cancellation request for order #${code}`, text, html: `<p>${text.replace(/\n/g, "<br>")}</p>` })));
 }
 

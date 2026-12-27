@@ -40,7 +40,7 @@ export default function AdminPickupPanel({ order, onUpdated }) {
     <div className="pt-3 border-t border-cream/8 text-xs space-y-2" aria-label="Pickup zone">
       <p className="font-mono-tag text-[9px] uppercase text-cream/30 tracking-widest">Pickup zone · {pickup.cashAtZone ? "cash at the zone" : pickup.payInFull ? "paid in full" : "50% deposit"}</p>
       {pickup.collectBy && <p className={overdue ? "text-amber-200" : "text-cream/60"}>{overdue ? "Overdue since" : "Collect by"} {formatDate(pickup.collectBy)}</p>}
-      {pickup.cashAtZone ? <p className="text-amber-200">Cash at the zone: collect {money(Math.max(0, total - applied))} when the customer collects. Nothing was paid online.</p> : !paid && <p className="text-cream/60">Waiting for the {pickup.payInFull ? "full payment" : "deposit"}.</p>}
+      {pickup.cashAtZone ? (pickup.collectedAt || order.paymentStatus === "paid" ? <p className="text-emerald-200">Paid in cash at the pickup zone: {money(Math.max(0, total - applied))}.</p> : ["cancelled", "expired", "unavailable"].includes(order.status) ? null : <p className="text-amber-200">Cash at the zone: collect {money(Math.max(0, total - applied))} when the customer collects. Nothing was paid online.</p>) : !paid && <p className="text-cream/60">Waiting for the {pickup.payInFull ? "full payment" : "deposit"}.</p>}
       {pickup.collectionCode && !finished && <p className="text-cream/70">Collection code: <strong className="font-mono-tag tracking-widest text-cream">{pickup.collectionCode}</strong>{order.recipient?.name ? ` · collected by ${order.recipient.name} ${order.recipient.phone || ""}` : ""}</p>}
 
       {paid && !finished && balanceDue > 0 && (

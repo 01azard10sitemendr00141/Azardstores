@@ -1,0 +1,229 @@
+import { useCallback, useEffect, useState } from "react";
+import { Link, useParams } from "react-router-dom";
+import { ArrowLeft, Mail, MessageCircle, Phone } from "lucide-react";
+import api from "../../api/client";
+import { connectRealtime } from "../../api/realtime";
+import { useAuth } from "../../context/AuthContext";
+import AdminLoadError from "../../components/AdminLoadError";
+import AdminPickupPanel from "../../components/admin/AdminPickupPanel";
+import ParcelStatusForm from "../../components/admin/ParcelStatusForm";
+import DeliveryCompletionForm from "../../components/admin/DeliveryCompletionForm";
+import AdminCancellationForm from "../../components/admin/AdminCancellationForm";
+import { orderEventLabel, orderEventNote } from "../../utils/orderEventDisplay";
+import { FULFILMENT_LABEL, customerOf, fulfilmentOf, journeySteps, money, moneyLines, nextStep, whatsappLink } from "../../utils/orderJourney";
+
+const STATUS_WORDS = {
+  pending: "Checking stock", confirmed: "Confirmed", shipped: "Sent", ready_for_collection: "Ready to collect", collected: "Collected",
+  delivered: "Delivered", cancelled: "Cancelled", expired: "Expired", unavailable: "Unavailable",
+};
+
+function Journey({ order }) {
+  const steps = journeySteps(order);
+  return (
+    <ol aria-label="Order progress" className="my-5 flex items-start">
+      {steps.map((step, index) => (
+        <li key={step.label} className="relative flex min-w-0 flex-1 flex-col items-center text-center">
+          {index > 0 && <span aria-hidden="true" className={`absolute right-1/2 top-[7px] h-[2px] w-full ${step.state === "todo" ? "bg-cream/15" : "bg-mall-accent"}`} />}
+          <span aria-hidden="true" className={`relative z-10 h-4 w-4 rounded-full border-2 ${step.state === "todo" ? "border-cream/30 bg-mall-900" : "border-mall-accent bg-mall-accent"} ${step.state === "now" ? "ring-4 ring-mall-accent/25" : ""}`} />
+          <span className={`mt-2 text-[11px] ${step.state === "todo" ? "text-cream/45" : "text-cream"}`}>{step.label}{step.state === "now" ? <span className="sr-only"> (current step)</span> : null}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function Section({ title, children }) {
+  return (
+    <section className="border-t border-cream/10 py-4">
+      <h2 className="mb-2 font-mono-tag text-[11px] uppercase tracking-[0.14em] text-cream/55">{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+export default function AdminOrderPage() {
+  const { id } = useParams();
+  const { user: staff } = useAuth();
+  const canApprove = Boolean(staff?.permissions?.includes("analytics"));
+  const [order, setOrder] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [actionError, setActionError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [dialog, setDialog] = useState(null);
+
+  const load = useCallback(() => api.get(`/orders/${id}/admin-view`)
+    .then((res) => { setOrder(res.data); setError(""); })
+    .catch((err) => setError(err.response?.status === 404 ? "This order could not be found." : "The order could not be loaded."))
+    .finally(() => setLoading(false)), [id]);
+
+  useEffect(() => { setLoading(true); load(); }, [load]);
+  useEffect(() => {
+    const socket = connectRealtime();
+    const refresh = (payload) => { if (!payload || !payload.id || payload.id === id) { if (!document.hidden) load(); } };
+    ["order-status-updated", "order-details-updated", "order-cancellation-updated"].forEach((name) => socket.on(name, refresh));
+    return () => socket.disconnect();
+  }, [id, load]);
+
+  async function put(path, body) {
+    setBusy(true); setActionError("");
+    try {
+      const res = await api.put(`/orders/${id}${path}`, body);
+      setOrder((prev) => ({ ...prev, ...res.data, user: prev?.user, replacementOrder: prev?.replacementOrder, adminReviewFlags: res.data.adminReviewFlags || prev?.adminReviewFlags }));
+      return res.data;
+    } catch (err) {
+      setActionError(err.response?.data?.message || "That did not work. Refresh the page and try again.");
+      return null;
+    } finally { setBusy(false); }
+  }
+
+  function startStatus(status) {
+    setActionError("");
+    if (["collected", "delivered"].includes(status)) return setDialog({ type: "complete", status });
+    if (["shipped", "ready_for_collection"].includes(status) && fulfilmentOf(order) === "parcel") return setDialog({ type: "parcel", status });
+    return put("/status", { status });
+  }
+
+  async function submitPayload(payload) {
+    setBusy(true);
+    try {
+      const res = await api.put(`/orders/${id}/status`, payload);
+      setOrder((prev) => ({ ...prev, ...res.data, user: prev?.user, replacementOrder: prev?.replacementOrder, adminReviewFlags: res.data.adminReviewFlags || prev?.adminReviewFlags }));
+      setDialog(null);
+    } catch (err) {
+      throw new Error(err.response?.data?.message || "Could not update this order.");
+    } finally { setBusy(false); }
+  }
+
+  if (loading) return <p className="py-16 text-center text-sm text-cream/45">Loading order…</p>;
+  if (error || !order) return <div><Link to="/admin/orders" className="mb-4 inline-flex items-center gap-2 text-sm font-semibold text-cream/80"><ArrowLeft size={16} aria-hidden="true" /> Orders</Link><AdminLoadError message={error || "Order unavailable."} onRetry={() => { setLoading(true); load(); }} /></div>;
+
+  const code = String(order._id).slice(-6).toUpperCase();
+  const customer = customerOf(order);
+  const kind = fulfilmentOf(order);
+  const next = nextStep(order);
+  const wa = whatsappLink(order.recipient?.phone || customer.phone);
+  const closed = ["cancelled", "expired", "unavailable", "collected", "delivered"].includes(order.status);
+  const subtotal = (order.items || []).reduce((sum, item) => sum + Number(item.price || 0) * Number(item.quantity || 0), 0);
+  const staffRequest = order.staffCancelRequest;
+  const address = order.deliveryCorrection?.address || order.deliveryAddress;
+  const place = [order.deliveryCorrection?.town || order.deliveryTown, order.deliveryCorrection?.county || order.deliveryCounty].filter(Boolean).join(", ");
+
+  return (
+    <div className="mx-auto max-w-3xl">
+      <Link to="/admin/orders" className="mb-3 inline-flex min-h-10 items-center gap-2 text-sm font-semibold text-cream/80 hover:text-cream"><ArrowLeft size={16} aria-hidden="true" /> Orders</Link>
+      <header className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="font-mono-tag text-[10px] uppercase tracking-[0.16em] text-mall-accent">Order #{code}</p>
+          <h1 className="mt-1 break-words font-display text-[28px] leading-tight text-cream">{customer.name}</h1>
+          <p className="mt-1 text-xs text-cream/55">{new Date(order.createdAt).toLocaleString("en-KE", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} · {FULFILMENT_LABEL[kind]}</p>
+        </div>
+        <span className={`shrink-0 rounded-full border px-3 py-1 text-xs font-bold ${closed && !["collected", "delivered"].includes(order.status) ? "border-red-300/30 text-red-200" : "border-mall-accent/40 text-mall-accent"}`}>{STATUS_WORDS[order.status] || order.status}</span>
+      </header>
+
+      <Journey order={order} />
+
+      {actionError && <p role="alert" className="mb-3 border-l-2 border-red-300/60 py-1 pl-3 text-sm text-red-200">{actionError}</p>}
+
+      {staffRequest?.status === "pending" && (
+        <div role="status" className="mb-4 border-l-2 border-amber-300/60 py-1 pl-3">
+          <p className="text-sm font-semibold text-amber-100">Cancellation requested by {staffRequest.requestedByName || "Orders staff"}</p>
+          <p className="mt-0.5 text-sm text-cream/75">{staffRequest.reason}</p>
+          {canApprove ? (
+            <div className="mt-2 flex flex-wrap gap-2">
+              <button type="button" disabled={busy} onClick={() => setDialog({ type: "cancel" })} className="h-11 rounded-xl bg-mall-accent px-5 text-sm font-bold text-mall-900 disabled:opacity-50">Approve and cancel</button>
+              <button type="button" disabled={busy} onClick={() => put("/staff-cancel/decline", {})} className="h-11 rounded-xl border border-cream/20 px-5 text-sm font-semibold text-cream disabled:opacity-50">Decline</button>
+            </div>
+          ) : <p className="mt-1 text-xs text-cream/55">Waiting for the Manager or Owner. The order stays as it is until then.</p>}
+        </div>
+      )}
+      {staffRequest?.status === "declined" && <p className="mb-4 text-xs text-cream/55">Cancellation request declined by {staffRequest.decidedByName || "the Manager"}{staffRequest.decisionNote ? `: ${staffRequest.decisionNote}` : ""}.</p>}
+      {order.adminReviewFlags?.length > 0 && (
+        <div role="status" className="mb-4 border-l-2 border-amber-300/60 py-1 pl-3 text-sm text-amber-100">
+          <p className="font-semibold">Check this order</p>
+          <ul className="mt-1 list-disc space-y-0.5 pl-4 text-cream/75">{order.adminReviewFlags.map((flag) => <li key={flag}>{flag}</li>)}</ul>
+        </div>
+      )}
+
+      {next.label ? (
+        <button type="button" disabled={busy} onClick={() => startStatus(next.status)} className="h-12 w-full rounded-xl bg-mall-accent px-5 text-[15px] font-bold text-mall-900 disabled:opacity-50 sm:w-auto">{busy ? "Saving…" : next.label}</button>
+      ) : next.waiting ? <p className="text-sm text-cream/60">{next.waiting}</p> : null}
+
+      <div className="mt-4 flex flex-wrap gap-2">
+        {customer.phone && <a href={`tel:${customer.phone}`} className="inline-flex h-10 items-center gap-2 rounded-xl border border-cream/15 px-4 text-sm text-cream"><Phone size={15} aria-hidden="true" /> Call</a>}
+        {wa && <a href={wa} target="_blank" rel="noopener noreferrer" className="inline-flex h-10 items-center gap-2 rounded-xl border border-cream/15 px-4 text-sm text-cream"><MessageCircle size={15} aria-hidden="true" /> WhatsApp</a>}
+        {customer.email && <a href={`mailto:${customer.email}`} className="inline-flex h-10 items-center gap-2 rounded-xl border border-cream/15 px-4 text-sm text-cream"><Mail size={15} aria-hidden="true" /> Email</a>}
+      </div>
+      {(customer.phone || customer.email) && <p className="mt-2 break-all text-xs text-cream/55">{[customer.phone, customer.email].filter(Boolean).join(" · ")}</p>}
+
+      <div className="mt-5">
+        <Section title="Items">
+          <ul className="divide-y divide-cream/10">
+            {(order.items || []).map((item, index) => (
+              <li key={index} className="flex items-start justify-between gap-3 py-2.5">
+                <span className="min-w-0"><span className="block text-[15px] text-cream">{item.name}</span><span className="block text-xs text-cream/55">Qty {item.quantity}{item.variantName ? ` · ${item.variantName}` : ""}</span></span>
+                <span className="shrink-0 text-sm text-cream/85">{money(Number(item.price || 0) * Number(item.quantity || 0))}</span>
+              </li>
+            ))}
+          </ul>
+        </Section>
+
+        <Section title={kind === "pickup" ? "Collection" : kind === "cbd" ? "Delivery" : "Parcel"}>
+          {kind === "pickup" ? (
+            <div className="space-y-1 text-sm text-cream/80">
+              <p>{address || "Pickup zone"}</p>
+              {order.pickup?.collectionCode && !order.pickup?.collectedAt && <p>Collection code <strong className="ml-1 font-mono-tag tracking-[0.2em] text-cream">{order.pickup.collectionCode}</strong></p>}
+              {order.recipient?.name && <p>Collected by <strong className="font-medium text-cream">{order.recipient.name}</strong> {order.recipient.phone}</p>}
+            </div>
+          ) : (
+            <div className="space-y-1 text-sm text-cream/80">
+              {place && <p className="text-cream/60">{place}</p>}
+              <p>{address || "Address not recorded"}</p>
+              {order.recipient?.name && <p>For <strong className="font-medium text-cream">{order.recipient.name}</strong> {order.recipient.phone}</p>}
+              {order.deliveryInstructions && <p className="text-xs text-cream/55">Customer note: {order.deliveryInstructions}</p>}
+              {order.parcelReference && <p className="text-xs text-cream/55">Parcel reference {order.parcelReference}{order.collectionBranch ? ` · ${order.collectionBranch}` : ""}</p>}
+            </div>
+          )}
+        </Section>
+
+        <Section title="Money">
+          <div className="space-y-1 text-sm">
+            <div className="flex justify-between text-cream/60"><span>Items</span><span>{money(subtotal)}</span></div>
+            <div className="flex justify-between text-cream/60"><span>Delivery</span><span>{Number(order.deliveryFee || 0) > 0 ? money(order.deliveryFee) : "Free"}</span></div>
+            <div className="flex justify-between font-semibold text-cream"><span>Order total</span><span>{money(order.totalAmount)}</span></div>
+            {moneyLines(order).map((line) => (
+              <div key={line.label} className={`flex justify-between pt-1 ${line.tone === "owe" ? "text-amber-200" : line.tone === "ok" ? "text-emerald-200" : "text-cream/60"}`}><span>{line.label}</span><span>{line.value}</span></div>
+            ))}
+          </div>
+          {kind === "pickup" && <div className="mt-3"><AdminPickupPanel order={order} onUpdated={(updated) => setOrder((prev) => ({ ...prev, ...updated, user: prev?.user, replacementOrder: prev?.replacementOrder }))} /></div>}
+        </Section>
+
+        <Section title="More">
+          <div className="flex flex-wrap gap-2">
+            {!closed && <button type="button" disabled={busy || staffRequest?.status === "pending"} onClick={() => setDialog({ type: "cancel" })} className="h-10 rounded-xl border border-red-300/30 px-4 text-sm text-red-200 disabled:opacity-40">{canApprove ? "Cancel order" : "Request cancellation"}</button>}
+            <Link to={`/admin/orders/all?search=${encodeURIComponent(order._id)}`} className="inline-flex h-10 items-center rounded-xl border border-cream/15 px-4 text-sm text-cream/80">Returns, issues and corrections</Link>
+          </div>
+        </Section>
+
+        {order.events?.length > 0 && (
+          <details className="border-t border-cream/10 pt-3">
+            <summary className="min-h-10 cursor-pointer py-2 text-sm font-semibold text-cream/80">Order history ({order.events.length})</summary>
+            <div className="mt-2 space-y-2 border-l border-cream/15 pl-3">
+              {[...order.events].reverse().map((event, index) => (
+                <div key={`${event.type}-${index}`}>
+                  <p className="text-sm capitalize text-cream/80">{orderEventLabel(event)}</p>
+                  {orderEventNote(event) && <p className="text-xs text-cream/55">{orderEventNote(event)}</p>}
+                  <p className="text-[11px] text-cream/40">{new Date(event.createdAt).toLocaleString("en-KE")}</p>
+                </div>
+              ))}
+            </div>
+          </details>
+        )}
+      </div>
+
+      {dialog?.type === "complete" && <DeliveryCompletionForm order={order} status={dialog.status} submitting={busy} onClose={() => setDialog(null)} onSubmit={submitPayload} />}
+      {dialog?.type === "parcel" && <ParcelStatusForm order={order} status={dialog.status} submitting={busy} onClose={() => setDialog(null)} onSubmit={submitPayload} />}
+      {dialog?.type === "cancel" && <AdminCancellationForm order={order} mode="status" submitting={busy} onClose={() => setDialog(null)} onSubmit={(note) => submitPayload({ status: "cancelled", cancellationReason: note })} />}
+    </div>
+  );
+}

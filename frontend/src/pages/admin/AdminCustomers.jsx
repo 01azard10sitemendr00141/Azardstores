@@ -103,7 +103,7 @@ function CustomerDetail({ userId, onBack, embedded = false }) {
               <div className="flex items-center justify-between sm:justify-end gap-4">
                 <p className="font-display text-base text-cream">KSh {order.totalAmount?.toLocaleString()}</p>
                 <Link
-                  to={`/admin/orders?search=${encodeURIComponent(order._id)}`}
+                  to={`/admin/orders/${order._id}`}
                   className="inline-flex items-center gap-1 text-xs text-mall-accent hover:text-cream focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mall-accent rounded-sm transition"
                 >
                   Open in Orders <ArrowUpRight size={13} aria-hidden="true" />

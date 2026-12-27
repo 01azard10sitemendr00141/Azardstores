@@ -50,6 +50,8 @@ const AdminHomeContent = lazy(() => import("./pages/admin/AdminHomeContent"));
 const AdminProducts = lazy(() => import("./pages/admin/AdminProducts"));
 const AdminStockOperations = lazy(() => import("./pages/admin/AdminStockOperations"));
 const AdminOrders = lazy(() => import("./pages/admin/AdminOrders"));
+const AdminOrdersToday = lazy(() => import("./pages/admin/AdminOrdersToday"));
+const AdminOrderPage = lazy(() => import("./pages/admin/AdminOrderPage"));
 const AdminPurchaseOrders = lazy(() => import("./pages/admin/AdminPurchaseOrders"));
 const AdminStockRequests = lazy(() => import("./pages/admin/AdminStockRequests"));
 const AdminSuppliers = lazy(() => import("./pages/admin/AdminSuppliers"));
@@ -148,7 +150,9 @@ export default function App() {
           <Route path="home-content" element={<AdminHomeContent />} />
           <Route path="products" element={<AdminProducts />} />
           <Route path="stock-operations" element={<AdminStockOperations />} />
-          <Route path="orders" element={<AdminOrders />} />
+          <Route path="orders" element={<AdminOrdersToday />} />
+          <Route path="orders/all" element={<AdminOrders />} />
+          <Route path="orders/:id" element={<AdminOrderPage />} />
           <Route path="purchase-orders" element={<AdminPurchaseOrders />} />
           <Route path="stock-requests" element={<AdminStockRequests />} />
           <Route path="suppliers" element={<AdminSuppliers />} />
