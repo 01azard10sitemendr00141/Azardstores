@@ -88,6 +88,21 @@ const returnRequestSchema = new Schema(
   { _id: true }
 );
 
+const staffCancelRequestSchema = new Schema(
+  {
+    status: { type: String, enum: ["pending", "approved", "declined"], default: "pending" },
+    requestedBy: { type: Schema.Types.ObjectId, ref: "User" },
+    requestedByName: { type: String, maxlength: 120, default: "" },
+    reason: { type: String, maxlength: 500, default: "" },
+    requestedAt: { type: Date, default: Date.now },
+    decidedBy: { type: Schema.Types.ObjectId, ref: "User" },
+    decidedByName: { type: String, maxlength: 120, default: "" },
+    decidedAt: Date,
+    decisionNote: { type: String, maxlength: 500, default: "" },
+  },
+  { _id: false }
+);
+
 const cancellationRequestSchema = new Schema(
   {
     reason: { type: String, required: true, trim: true, maxlength: 500 },
@@ -252,6 +267,7 @@ const orderSchema = new Schema(
     additionalPaymentCredits: { type: [additionalPaymentCreditSchema], default: [] },
     adminCorrections: { type: [adminCorrectionSchema], default: [] },
     events: { type: [orderEventSchema], default: [] },
+    staffCancelRequest: { type: staffCancelRequestSchema, default: undefined },
     returnRequests: { type: [returnRequestSchema], default: [] },
     cancellationRequests: { type: [cancellationRequestSchema], default: [] },
     deliveryIssueRequests: { type: [deliveryIssueRequestSchema], default: [] },

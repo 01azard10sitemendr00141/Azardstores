@@ -9,7 +9,8 @@ const User = require("../models/User");
 const Settings = require("../models/Settings");
 const StockRequest = require("../models/StockRequest");
 const { protect, requireRole, optionalAuth, requirePermission } = require("../middleware/auth");
-const { sendOrderConfirmationEmail, sendOrderUpdateEmail } = require("../utils/email");
+const { sendOrderConfirmationEmail, sendOrderUpdateEmail, sendEmail } = require("../utils/email");
+const { levelOf } = require("../utils/permissions");
 const { isEmailVerificationLive, isPhoneVerificationLive } = require("../config/verification");
 const { normalizePhone } = require("../utils/normalizePhone");
 const { toCsv } = require("../utils/csvExport");
@@ -821,6 +822,8 @@ router.get("/", protect, requirePermission("orders"), async (req, res, next) => 
     const status = typeof rawStatus === "string" ? rawStatus : "";
     let filter = status === "loading"
       ? loadingQueueFilter()
+      : status === "cancel_requests"
+        ? { $and: [adminOrdersVisibilityFilter(), { "staffCancelRequest.status": "pending" }] }
       : status
         ? { $and: [adminOrdersVisibilityFilter(), { status }] }
         : adminOrdersVisibilityFilter();
@@ -1116,6 +1119,34 @@ router.post("/:id/loading-items", protect, requirePermission("orders"), async (r
   } catch (error) { next(error); }
 });
 
+async function notifyCancelApprovers(order, requester, reason) {
+  const approvers = await User.find({
+    role: "admin",
+    $or: [{ staffLevel: { $exists: false } }, { staffLevel: null }, { staffLevel: "" }, { staffLevel: { $in: ["owner", "manager"] } }],
+  }).select("email");
+  const code = String(order._id).slice(-6).toUpperCase();
+  const clientUrl = (process.env.CLIENT_URL || "").replace(/\/$/, "");
+  const text = `${requester.name || "Orders staff"} asked to cancel order #${code}.\nReason: ${reason}\n\nThe order stays as it is until you approve or decline it in Admin > Orders > Cancel requests.${clientUrl ? `\n${clientUrl}/admin/orders` : ""}`;
+  await Promise.all(approvers.filter((user) => user.email).map((user) => sendEmail({ to: user.email, subject: `Cancellation request for order #${code}`, text, html: `<p>${text.replace(/\n/g, "<br>")}</p>` })));
+}
+
+router.put("/:id/staff-cancel/decline", protect, requirePermission("analytics"), async (req, res, next) => {
+  try {
+    const note = typeof req.body?.note === "string" ? req.body.note.trim().slice(0, 500) : "";
+    const order = await Order.findById(req.params.id);
+    if (!order) return res.status(404).json({ message: "Order not found" });
+    if (order.staffCancelRequest?.status !== "pending") return res.status(409).json({ message: "There is no cancellation request waiting on this order." });
+    order.staffCancelRequest.status = "declined";
+    order.staffCancelRequest.decidedBy = req.user._id;
+    order.staffCancelRequest.decidedByName = req.user.name || "";
+    order.staffCancelRequest.decidedAt = new Date();
+    order.staffCancelRequest.decisionNote = note;
+    order.events.push({ type: "staff_cancel_declined", label: "Cancellation request declined", note: `${req.user.name || "Manager"}${note ? `: ${note}` : ""}` });
+    await order.save();
+    res.json(order);
+  } catch (err) { next(err); }
+});
+
 router.put("/:id/status", protect, requirePermission("orders"), async (req, res, next) => {
   try {
     if (!isRequestObject(req.body)) return res.status(400).json({ message: "Invalid order update" });
@@ -1135,9 +1166,32 @@ router.put("/:id/status", protect, requirePermission("orders"), async (req, res,
     if (existing.stockRequest && !existing.checkoutDetailsCompletedAt) {
       return res.status(409).json({ message: "Complete this order's stock check in Stock Requests before moving it into fulfillment." });
     }
+    if (status === "cancelled" && existing.status !== "cancelled") {
+      const pendingStaffCancel = existing.staffCancelRequest?.status === "pending";
+      if (levelOf(req.user) === "orders") {
+        const reason = typeof cancellationReason === "string" ? cancellationReason.trim() : "";
+        if (reason.length < 3) return res.status(400).json({ message: "Give a reason for the cancellation request." });
+        if (pendingStaffCancel) return res.status(409).json({ message: "A cancellation request is already waiting for the Manager or Owner." });
+        if (!["pending", "confirmed", "shipped", "ready_for_collection", "unavailable"].includes(existing.status)) return res.status(409).json({ message: `Cannot cancel an order that is ${existing.status}` });
+        existing.staffCancelRequest = { status: "pending", requestedBy: req.user._id, requestedByName: req.user.name || "Orders staff", reason, requestedAt: new Date() };
+        existing.events.push({ type: "staff_cancel_requested", label: "Cancellation requested", note: `${req.user.name || "Orders staff"}: ${reason}` });
+        await existing.save();
+        notifyCancelApprovers(existing, req.user, reason).catch((err) => console.error("Cancel request email failed:", err.message));
+        return res.json(existing);
+      }
+      if (pendingStaffCancel) {
+        existing.staffCancelRequest.status = "approved";
+        existing.staffCancelRequest.decidedBy = req.user._id;
+        existing.staffCancelRequest.decidedByName = req.user.name || "";
+        existing.staffCancelRequest.decidedAt = new Date();
+      }
+    }
     await normalizeUnconfirmedPaystackSettlement(existing);
     if (existing.paymentTestMode && status !== existing.status) {
       return res.status(409).json({ message: "Payment confirmation is required before this order can be moved into fulfillment." });
+    }
+    if (status !== existing.status && status !== "cancelled" && existing.staffCancelRequest?.status === "pending") {
+      return res.status(409).json({ message: "A cancellation request is waiting for the Manager or Owner. Resolve it before changing this order." });
     }
     if (status !== existing.status && existing.cancellationRequests?.some((request) => request.status === "pending")) {
       return res.status(409).json({ message: "Resolve the customer's cancellation request before changing this order" });
