@@ -6,6 +6,7 @@ import { connectRealtime } from "../../api/realtime";
 import AdminLoadError from "../../components/AdminLoadError";
 import { FilterPills, PageHeader } from "../../components/admin/AdminUI";
 import AdminPagination from "../../components/AdminPagination";
+import { downloadCsv } from "../../utils/downloadCsv";
 import { FULFILMENT_LABEL, ago, customerOf, fulfilmentOf, isCash, money, nextStep, problemNote } from "../../utils/orderJourney";
 
 function OrderRow({ order, note }) {
@@ -81,7 +82,7 @@ export default function AdminOrdersHome() {
   const [error, setError] = useState("");
 
   const [stage, setStage] = useState("");
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(params.get("search") || "");
   const [page, setPage] = useState(1);
   const [all, setAll] = useState({ orders: [], pages: 1 });
 
@@ -152,7 +153,7 @@ export default function AdminOrdersHome() {
                       {review.map((o) => <OrderRow key={`r${o._id}`} order={o} note={o.adminReviewFlags?.[0] || "Check this order"} />)}
                       {overdue.map((o) => <OrderRow key={`o${o._id}`} order={o} note={collectNote(o)} />)}
                       {d.unmatched > 0 && (
-                        <li><Link to="/admin/orders/all" className="flex min-h-[56px] items-center gap-3 border-b border-cream/10 px-1 py-3 text-sm font-semibold text-amber-200 hover:bg-cream/[0.03]"><span className="flex-1">{d.unmatched} payment{d.unmatched === 1 ? "" : "s"} not matched to an order</span><ChevronRight size={16} aria-hidden="true" className="text-cream/30" /></Link></li>
+                        <li><Link to="/admin/orders/payments" className="flex min-h-[56px] items-center gap-3 border-b border-cream/10 px-1 py-3 text-sm font-semibold text-amber-200 hover:bg-cream/[0.03]"><span className="flex-1">{d.unmatched} payment{d.unmatched === 1 ? "" : "s"} not matched to an order</span><ChevronRight size={16} aria-hidden="true" className="text-cream/30" /></Link></li>
                       )}
                     </ul>
                   </Section>
@@ -179,7 +180,7 @@ export default function AdminOrdersHome() {
               {all.orders.length ? <ul className="lg:grid lg:grid-cols-2 lg:gap-x-10">{all.orders.map((o) => <OrderRow key={o._id} order={o} />)}</ul> : <p className="border-b border-cream/10 py-6 text-sm text-cream/55">No orders match.</p>}
               <AdminPagination page={page} pages={all.pages} onChange={setPage} />
             </div>
-            <p className="mt-6 text-xs text-cream/45">Corrections, unmatched payments and CSV export are still in the <Link to="/admin/orders/all" className="underline hover:text-cream">classic orders page</Link> until they move here.</p>
+            <div className="mt-6"><button type="button" onClick={() => downloadCsv(api, "/orders/export", "orders-export.csv")} className="h-10 rounded-xl border border-cream/15 px-4 text-sm font-semibold text-cream/80 hover:text-cream">Export all orders (CSV)</button></div>
           </>
         )}
       </div>

@@ -9,6 +9,7 @@ import AdminPickupPanel from "../../components/admin/AdminPickupPanel";
 import ParcelStatusForm from "../../components/admin/ParcelStatusForm";
 import DeliveryCompletionForm from "../../components/admin/DeliveryCompletionForm";
 import AdminCancellationForm from "../../components/admin/AdminCancellationForm";
+import AdminOrderCorrectionForm from "../../components/admin/AdminOrderCorrectionForm";
 import OrderProblems from "../../components/admin/OrderProblems";
 import { orderEventLabel, orderEventNote } from "../../utils/orderEventDisplay";
 import { FULFILMENT_LABEL, customerOf, fulfilmentOf, journeySteps, money, moneyLines, nextStep, whatsappLink } from "../../utils/orderJourney";
@@ -93,6 +94,18 @@ export default function AdminOrderPage() {
       setDialog(null);
     } catch (err) {
       throw new Error(err.response?.data?.message || "Could not update this order.");
+    } finally { setBusy(false); }
+  }
+
+  async function submitCorrection(d, payload) {
+    setBusy(true);
+    try {
+      const path = d.mode === "customer" ? "/customer-details" : d.mode === "destination" ? "/destination" : `/additional-payment-refunds/${encodeURIComponent(d.payment.reference)}`;
+      const res = await api.put(`/orders/${id}${path}`, payload);
+      setOrder((prev) => ({ ...prev, ...res.data, user: prev?.user, replacementOrder: prev?.replacementOrder, adminReviewFlags: res.data.adminReviewFlags || prev?.adminReviewFlags }));
+      setDialog(null);
+    } catch (err) {
+      throw new Error(err.response?.data?.message || "Could not save this order update.");
     } finally { setBusy(false); }
   }
 
@@ -204,8 +217,26 @@ export default function AdminOrderPage() {
         <Section title="More">
           <div className="flex flex-wrap gap-2">
             {!closed && <button type="button" disabled={busy || staffRequest?.status === "pending"} onClick={() => setDialog({ type: "cancel" })} className="h-10 rounded-xl border border-red-300/30 px-4 text-sm text-red-200 disabled:opacity-40">{canApprove ? "Cancel order" : "Request cancellation"}</button>}
-            <Link to={`/admin/orders/all?search=${encodeURIComponent(order._id)}`} className="inline-flex h-10 items-center rounded-xl border border-cream/15 px-4 text-sm text-cream/80">Returns, issues and corrections</Link>
+            <button type="button" disabled={busy} onClick={() => setDialog({ type: "correct", mode: "customer" })} className="h-10 rounded-xl border border-cream/15 px-4 text-sm text-cream/80 disabled:opacity-40">Correct customer details</button>
+            {kind !== "pickup" && <button type="button" disabled={busy} onClick={() => setDialog({ type: "correct", mode: "destination" })} className="h-10 rounded-xl border border-cream/15 px-4 text-sm text-cream/80 disabled:opacity-40">Correct delivery address</button>}
+            {["cancelled", "expired", "unavailable"].includes(order.status) && order.paymentStatus === "paid" && !order.storeBalanceCreditedAt && <button type="button" disabled={busy} onClick={() => put("/status", { status: order.status })} className="h-10 rounded-xl border border-amber-300/30 px-4 text-sm text-amber-100 disabled:opacity-40">Retry store balance credit</button>}
           </div>
+          {order.additionalPaymentRefunds?.length > 0 && (
+            <div className="mt-3 space-y-2">
+              {order.additionalPaymentRefunds.map((payment) => (
+                <div key={payment.reference} className="border-l-2 border-amber-300/60 py-1 pl-3 text-sm">
+                  <p className="text-amber-100">Extra payment · KSh {Number(payment.amount).toLocaleString("en-KE")} · {payment.status === "refunded" ? "refunded" : "needs refund"}</p>
+                  <p className="break-all text-xs text-cream/50">Ref {payment.reference}{payment.refundReference ? ` · refund ${payment.refundReference}` : ""}</p>
+                  {payment.status === "refund_pending" && <button type="button" disabled={busy} onClick={() => setDialog({ type: "correct", mode: "refund", payment })} className="mt-1 h-10 rounded-xl border border-cream/20 px-4 text-sm text-cream disabled:opacity-40">Record the refund</button>}
+                </div>
+              ))}
+            </div>
+          )}
+          {order.adminCorrections?.length > 0 && (
+            <div className="mt-3 space-y-1 text-xs text-cream/55">
+              {order.adminCorrections.map((c, i) => <p key={i}>Corrected {new Date(c.createdAt).toLocaleDateString("en-KE")}: {c.changes?.map((ch) => `${ch.field} "${ch.before || "empty"}" → "${ch.after}"`).join("; ") || c.reason}</p>)}
+            </div>
+          )}
         </Section>
 
         {order.events?.length > 0 && (
@@ -226,6 +257,7 @@ export default function AdminOrderPage() {
 
       {dialog?.type === "complete" && <DeliveryCompletionForm order={order} status={dialog.status} submitting={busy} onClose={() => setDialog(null)} onSubmit={submitPayload} />}
       {dialog?.type === "parcel" && <ParcelStatusForm order={order} status={dialog.status} submitting={busy} onClose={() => setDialog(null)} onSubmit={submitPayload} />}
+      {dialog?.type === "correct" && <AdminOrderCorrectionForm order={order} payment={dialog.payment} mode={dialog.mode} submitting={busy} onClose={() => !busy && setDialog(null)} onSubmit={(payload) => submitCorrection(dialog, payload)} />}
       {dialog?.type === "cancel" && <AdminCancellationForm order={order} mode="status" submitting={busy} onClose={() => setDialog(null)} onSubmit={(note) => submitPayload({ status: "cancelled", cancellationReason: note })} />}
     </div>
   );
