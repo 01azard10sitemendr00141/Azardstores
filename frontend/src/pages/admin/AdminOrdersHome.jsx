@@ -6,7 +6,7 @@ import { connectRealtime } from "../../api/realtime";
 import AdminLoadError from "../../components/AdminLoadError";
 import { FilterPills, PageHeader } from "../../components/admin/AdminUI";
 import AdminPagination from "../../components/AdminPagination";
-import { FULFILMENT_LABEL, ago, customerOf, fulfilmentOf, isCash, money, nextStep } from "../../utils/orderJourney";
+import { FULFILMENT_LABEL, ago, customerOf, fulfilmentOf, isCash, money, nextStep, problemNote } from "../../utils/orderJourney";
 
 function OrderRow({ order, note }) {
   const customer = customerOf(order);
@@ -88,11 +88,11 @@ export default function AdminOrdersHome() {
   const loadOverview = useCallback(() => {
     const safe = (promise, fallback) => promise.catch(() => fallback);
     return Promise.all([
-      list("cancel_requests"), list("confirmed", 30), list("shipped", 30), list("ready_for_collection", 30),
+      list("cancel_requests"), list("problems"), list("confirmed", 30), list("shipped", 30), list("ready_for_collection", 30),
       safe(api.get("/orders/review", { params: { limit: 20 } }).then((res) => res.data.orders || []), []),
       safe(api.get("/payments/unmatched").then((res) => (Array.isArray(res.data) ? res.data.length : 0)), 0),
-    ]).then(([cancels, prepare, shipped, ready, review, unmatched]) => {
-      setData({ cancels, prepare, shipped, ready, review, unmatched });
+    ]).then(([cancels, problems, prepare, shipped, ready, review, unmatched]) => {
+      setData({ cancels, problems, prepare, shipped, ready, review, unmatched });
       setError("");
     }).catch(() => setError("Orders could not be loaded.")).finally(() => setLoading(false));
   }, []);
@@ -115,12 +115,12 @@ export default function AdminOrdersHome() {
     return () => { clearInterval(timer); socket.disconnect(); };
   }, [load]);
 
-  const d = data || { cancels: [], prepare: [], shipped: [], ready: [], review: [], unmatched: 0 };
+  const d = data || { cancels: [], problems: [], prepare: [], shipped: [], ready: [], review: [], unmatched: 0 };
   const cashOwed = unique([...d.prepare, ...d.shipped, ...d.ready]).filter((o) => isCash(o) && o.paymentStatus !== "paid").reduce((sum, o) => sum + Number(o.totalAmount || 0), 0);
   const overdue = d.ready.filter(isOverdue);
-  const cancelIds = new Set(d.cancels.map((o) => o._id));
+  const cancelIds = new Set([...d.cancels, ...d.problems].map((o) => o._id));
   const review = d.review.filter((o) => !cancelIds.has(o._id));
-  const needsCount = d.cancels.length + review.length + overdue.length + (d.unmatched ? 1 : 0);
+  const needsCount = new Set([...d.cancels, ...d.problems, ...review, ...overdue].map((o) => o._id)).size + (d.unmatched ? 1 : 0);
   const readyList = [...d.ready, ...d.shipped].sort((a, b) => {
     const ax = a.pickup?.collectBy ? new Date(a.pickup.collectBy).getTime() : Infinity;
     const bx = b.pickup?.collectBy ? new Date(b.pickup.collectBy).getTime() : Infinity;
@@ -148,6 +148,7 @@ export default function AdminOrdersHome() {
                   <Section title="Needs you" count={needsCount}>
                     <ul>
                       {d.cancels.map((o) => <OrderRow key={`c${o._id}`} order={o} />)}
+                      {d.problems.filter((o) => !d.cancels.some((c) => c._id === o._id)).map((o) => <OrderRow key={`p${o._id}`} order={o} note={problemNote(o)} />)}
                       {review.map((o) => <OrderRow key={`r${o._id}`} order={o} note={o.adminReviewFlags?.[0] || "Check this order"} />)}
                       {overdue.map((o) => <OrderRow key={`o${o._id}`} order={o} note={collectNote(o)} />)}
                       {d.unmatched > 0 && (
@@ -178,7 +179,7 @@ export default function AdminOrdersHome() {
               {all.orders.length ? <ul className="lg:grid lg:grid-cols-2 lg:gap-x-10">{all.orders.map((o) => <OrderRow key={o._id} order={o} />)}</ul> : <p className="border-b border-cream/10 py-6 text-sm text-cream/55">No orders match.</p>}
               <AdminPagination page={page} pages={all.pages} onChange={setPage} />
             </div>
-            <p className="mt-6 text-xs text-cream/45">Returns, delivery problems, corrections and CSV export are still in the <Link to="/admin/orders/all" className="underline hover:text-cream">classic orders page</Link> until they move here.</p>
+            <p className="mt-6 text-xs text-cream/45">Corrections, unmatched payments and CSV export are still in the <Link to="/admin/orders/all" className="underline hover:text-cream">classic orders page</Link> until they move here.</p>
           </>
         )}
       </div>

@@ -9,6 +9,7 @@ import AdminPickupPanel from "../../components/admin/AdminPickupPanel";
 import ParcelStatusForm from "../../components/admin/ParcelStatusForm";
 import DeliveryCompletionForm from "../../components/admin/DeliveryCompletionForm";
 import AdminCancellationForm from "../../components/admin/AdminCancellationForm";
+import OrderProblems from "../../components/admin/OrderProblems";
 import { orderEventLabel, orderEventNote } from "../../utils/orderEventDisplay";
 import { FULFILMENT_LABEL, customerOf, fulfilmentOf, journeySteps, money, moneyLines, nextStep, whatsappLink } from "../../utils/orderJourney";
 
@@ -122,6 +123,8 @@ export default function AdminOrderPage() {
       </header>
 
       <Journey order={order} />
+
+      <OrderProblems order={order} onOrder={(next) => setOrder((prev) => ({ ...prev, ...next, user: prev?.user, replacementOrder: prev?.replacementOrder, adminReviewFlags: next.adminReviewFlags || prev?.adminReviewFlags }))} />
 
       {actionError && <p role="alert" className="mb-3 border-l-2 border-red-300/60 py-1 pl-3 text-sm text-red-200">{actionError}</p>}
 

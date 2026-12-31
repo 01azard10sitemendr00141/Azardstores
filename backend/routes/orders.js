@@ -840,6 +840,13 @@ router.get("/", protect, requirePermission("orders"), async (req, res, next) => 
       ? loadingQueueFilter()
       : status === "cancel_requests"
         ? { $and: [adminOrdersVisibilityFilter(), { "staffCancelRequest.status": "pending" }] }
+      : status === "problems"
+        ? { $and: [adminOrdersVisibilityFilter(), { $or: [
+          { returnRequests: { $elemMatch: { status: { $in: ["pending", "approved"] } } } },
+          { deliveryIssueRequests: { $elemMatch: { status: { $in: ["open", "investigating"] } } } },
+          { cancellationRequests: { $elemMatch: { status: "pending" } } },
+          { status: "unavailable", "availabilityIssue.resolutionStatus": "open" },
+        ] }] }
       : status
         ? { $and: [adminOrdersVisibilityFilter(), { status }] }
         : adminOrdersVisibilityFilter();

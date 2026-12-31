@@ -87,3 +87,13 @@ export function ago(value) {
   if (hours < 24) return `${hours} h ago`;
   return `${Math.round(hours / 24)} d ago`;
 }
+
+// One plain sentence for the most urgent customer problem on an order, or "".
+export function problemNote(order) {
+  if (order.cancellationRequests?.some((r) => r.status === "pending")) return "Customer asked to cancel";
+  if (order.returnRequests?.some((r) => r.status === "pending")) return "Return requested";
+  if (order.deliveryIssueRequests?.some((r) => ["open", "investigating"].includes(r.status))) return "Delivery problem reported";
+  if (order.status === "unavailable" && order.availabilityIssue?.resolutionStatus === "open") return "Item unavailable: decide how to resolve";
+  if (order.returnRequests?.some((r) => r.status === "approved")) return "Return approved: waiting for the item";
+  return "";
+}
