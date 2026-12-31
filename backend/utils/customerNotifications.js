@@ -17,6 +17,17 @@ const ORDER_EVENTS = {
   pickup_extension_declined: ["Extra time not approved", "Open the order for details."],
   pickup_released: ["Pickup time ended", "Your items went back on sale. What you paid is in your Store Balance."],
   delivery_issue_reported: ["Delivery problem received", "We're looking into it."],
+  delivery_issue_investigating: ["Update on your delivery problem", "We've sent you an update. Open the order to read it."],
+  delivery_issue_resolved: ["Delivery problem resolved", "Open the order to see what we did."],
+  cancellation_request_approved: ["Cancellation approved", "Your order was cancelled. Any payment is in your Store Balance."],
+  cancellation_request_rejected: ["Cancellation not approved", "Open the order for details."],
+  return_approved: ["Return approved", "Open the order for how to hand the item back."],
+  return_rejected: ["Return not approved", "Open the order for the reason."],
+  return_completed: ["Return completed", "We checked your item. Open the order for the Store Balance added."],
+  exchange_approved: ["Exchange approved", "Open the order for how to hand the item back."],
+  exchange_rejected: ["Exchange not approved", "Open the order for the reason."],
+  exchange_completed: ["Exchange completed", "We checked your item. Open the order for details."],
+  availability_issue_resolved: ["Item not available: sorted", "Open the order to see the replacement or Store Balance."],
 };
 const REQUEST_EVENTS = {
   quote_issued: ["Stock check done", "Your quote is ready. Review it and pay within 12 hours."],

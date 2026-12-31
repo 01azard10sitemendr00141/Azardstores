@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from "react";
 import {
   LayoutDashboard, Layers, Store, Package, ShoppingBag, LogOut, Tag, Award, Users, Settings, BarChart3, Sparkles, Home, Menu, X, Truck, ClipboardList, ArrowRightLeft, Warehouse, PanelLeftClose, PanelLeftOpen, Inbox as InboxIcon, MoreHorizontal,
 } from "lucide-react";
+import api from "../api/client";
+import { connectRealtime } from "../api/realtime";
 import { useAuth } from "../context/AuthContext";
 
 const NAV_GROUPS = [
@@ -41,6 +43,11 @@ const TAB_LINKS = [
   { perm: "stock", to: "/admin/products", label: "Products", icon: Package },
 ];
 
+function CountBadge({ value, className = "" }) {
+  if (!value) return null;
+  return <span aria-label={`${value} waiting`} className={`inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-mall-accent px-1 text-[10px] font-bold leading-none text-mall-900 ${className}`}>{value > 99 ? "99+" : value}</span>;
+}
+
 export default function AdminLayout() {
   const { user, logout } = useAuth();
   // Each staff level only sees the areas it may use (the server enforces this too).
@@ -52,12 +59,29 @@ export default function AdminLayout() {
   const levelName = LEVEL_NAMES[user?.staffLevel] || "Staff";
   const navigate = useNavigate();
   const location = useLocation();
+  const refreshRef = useRef(() => {});
+  const [counts, setCounts] = useState({ inbox: 0, orders: 0 });
+  const countFor = (to) => (to === "/admin/stock-requests" ? counts.inbox : to === "/admin/orders" ? counts.orders : 0);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [desktopNavOpen, setDesktopNavOpen] = useState(true);
   const mobileMenuButtonRef = useRef(null);
   const firstMobileLinkRef = useRef(null);
   const isHomepageArea = ["/admin/homepage", "/admin/home-sections", "/admin/hero", "/admin/home-content"]
     .some((path) => location.pathname === path || location.pathname.startsWith(`${path}/`));
+
+  useEffect(() => {
+    if (!permissions.includes("orders")) return undefined;
+    let alive = true;
+    const refresh = () => { if (!document.hidden) api.get("/admin-counts").then((res) => { if (alive) setCounts({ inbox: res.data.inbox || 0, orders: res.data.orders || 0 }); }).catch(() => {}); };
+    refreshRef.current = refresh;
+    refresh();
+    const socket = connectRealtime();
+    ["new-order", "order-status-updated", "order-details-updated", "order-cancellation-updated", "order-return-updated", "order-delivery-issue-updated", "order-resolution-updated"].forEach((name) => socket.on(name, refresh));
+    const timer = setInterval(refresh, 60000);
+    return () => { alive = false; clearInterval(timer); socket.disconnect(); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [permissions.includes("orders")]);
+  useEffect(() => { refreshRef.current(); }, [location.pathname]);
 
   useEffect(() => {
     if (!mobileNavOpen) return undefined;
@@ -122,7 +146,7 @@ export default function AdminLayout() {
                       aria-current={link.to === "/admin/homepage" && isHomepageArea ? "page" : undefined}
                       className={({ isActive }) => {
                         const current = isActive || (link.to === "/admin/homepage" && isHomepageArea);
-                        return `group flex min-h-10 items-center justify-center gap-3 rounded-xl border px-2.5 py-2 lg:justify-start text-[13px] font-medium transition-colors duration-150 ${
+                        return `group relative flex min-h-10 items-center justify-center gap-3 rounded-xl border px-2.5 py-2 lg:justify-start text-[13px] font-medium transition-colors duration-150 ${
                           current
                             ? "border-mall-accent/35 bg-mall-accent/12 text-cream shadow-[inset_3px_0_0_#1683FF]"
                             : "border-transparent text-cream/60 hover:border-cream/8 hover:bg-mall-800/80 hover:text-cream focus-visible:bg-mall-800"
@@ -137,7 +161,8 @@ export default function AdminLayout() {
                           (link.to === "/admin/homepage" && isHomepageArea) ? "text-mall-accent" : ""
                         }`}
                       />
-                      <span className="hidden truncate lg:inline">{link.label}</span>
+                      <span className="hidden min-w-0 flex-1 truncate lg:inline">{link.label}</span>
+                      <CountBadge value={countFor(link.to)} className="lg:static absolute right-1 top-1 lg:ml-auto" />
                     </NavLink>
                   );
                 })}
@@ -202,7 +227,8 @@ export default function AdminLayout() {
                           }}
                         >
                           <Icon size={14} strokeWidth={1.8} aria-hidden="true" className="shrink-0" />
-                          <span className="min-w-0 truncate">{link.label}</span>
+                          <span className="min-w-0 flex-1 truncate">{link.label}</span>
+                          <CountBadge value={countFor(link.to)} />
                         </NavLink>
                       );
                     })}
@@ -235,6 +261,7 @@ export default function AdminLayout() {
                 <>
                   <Icon size={20} strokeWidth={1.9} aria-hidden="true" />
                   <span>{link.label}</span>
+                  <CountBadge value={countFor(link.to)} className="absolute right-[calc(50%-24px)] top-1.5" />
                   {isActive && !mobileNavOpen && <span aria-hidden="true" className="absolute inset-x-4 top-0 h-[3px] rounded-b bg-mall-accent" />}
                 </>
               )}

@@ -136,6 +136,7 @@ function registerRoutes() {
   app.use("/api/purchase-orders", require("./routes/purchaseOrders"));
   app.use("/api/suppliers", require("./routes/suppliers"));
   app.use("/api/stock-requests", require("./routes/stockRequests"));
+  app.use("/api/admin-counts", require("./routes/adminCounts"));
   app.use("/api/webhooks", require("./routes/webhooks"));
   app.use("/api/contact", require("./routes/contact"));
   app.use("/api/categories", require("./routes/categories"));
