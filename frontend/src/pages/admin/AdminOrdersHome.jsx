@@ -42,6 +42,7 @@ const TABS = [{ value: "today", label: "Today" }, { value: "ready", label: "Read
 const STAGES = [
   { value: "", label: "All" }, { value: "confirmed", label: "Preparing" }, { value: "shipped", label: "Shipped" },
   { value: "ready_for_collection", label: "Ready" }, { value: "collected", label: "Collected" }, { value: "delivered", label: "Delivered" },
+  { value: "loading", label: "Loading zone" }, { value: "pending", label: "Awaiting stock" }, { value: "unavailable", label: "Unavailable" },
   { value: "cancelled", label: "Cancelled" }, { value: "expired", label: "Expired" },
 ];
 

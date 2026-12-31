@@ -856,7 +856,11 @@ router.get("/", protect, requirePermission("orders"), async (req, res, next) => 
       // only store a `user` ref, so their name lives on the User collection
       // and has to be looked up separately before it can be matched here.
       const escaped = escapeRegex(trimmed);
-      const matchingUsers = await User.find({ name: { $regex: escaped, $options: "i" } }).select("_id");
+      const matchingUsers = await User.find({ $or: [
+        { name: { $regex: escaped, $options: "i" } },
+        { email: { $regex: escaped, $options: "i" } },
+        { phone: { $regex: escaped, $options: "i" } },
+      ] }).select("_id");
 
       filter = {
         $and: [
@@ -864,6 +868,8 @@ router.get("/", protect, requirePermission("orders"), async (req, res, next) => 
         {
           $or: [
         { "guestInfo.name": { $regex: escaped, $options: "i" } },
+        { "guestInfo.email": { $regex: escaped, $options: "i" } },
+        { "guestInfo.phone": { $regex: escaped, $options: "i" } },
         { user: { $in: matchingUsers.map((u) => u._id) } },
         // Matches the short reference shown in the UI (last 6 chars of _id).
         { $expr: { $regexMatch: { input: { $toString: "$_id" }, regex: escaped, options: "i" } } },

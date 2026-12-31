@@ -41,6 +41,7 @@ export function nextStep(order) {
   if (order.status === "pending") return { none: true, waiting: "Waiting for the stock check and confirmed quote in the Inbox." };
   const step = NEXT[fulfilmentOf(order)][order.status];
   if (!step) return { none: true, waiting: "" };
+  if (order.loadingCheckpointRequired && order.status === "confirmed" && ["shipped", "ready_for_collection"].includes(step[0]) && !loadingDone(order)) return { none: true, waiting: "Confirm each item is loaded below first." };
   if (!isCash(order) && order.paymentStatus !== "paid") return { none: true, waiting: "Waiting for the customer's payment." };
   return { status: step[0], label: step[1] === "Mark delivered" && isCash(order) ? "Delivered · record cash" : step[1] };
 }
@@ -97,3 +98,6 @@ export function problemNote(order) {
   if (order.returnRequests?.some((r) => r.status === "approved")) return "Return approved: waiting for the item";
   return "";
 }
+
+export const itemLoaded = (item) => Boolean(item.loadedAt) && Number(item.loadedQuantity || 0) === Number(item.quantity || 0);
+export const loadingDone = (order) => !order.loadingCheckpointRequired || (order.items || []).every(itemLoaded);

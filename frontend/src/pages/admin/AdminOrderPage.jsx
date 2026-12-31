@@ -12,7 +12,7 @@ import AdminCancellationForm from "../../components/admin/AdminCancellationForm"
 import AdminOrderCorrectionForm from "../../components/admin/AdminOrderCorrectionForm";
 import OrderProblems from "../../components/admin/OrderProblems";
 import { orderEventLabel, orderEventNote } from "../../utils/orderEventDisplay";
-import { FULFILMENT_LABEL, customerOf, fulfilmentOf, journeySteps, money, moneyLines, nextStep, whatsappLink } from "../../utils/orderJourney";
+import { FULFILMENT_LABEL, isCash, itemLoaded, customerOf, fulfilmentOf, journeySteps, money, moneyLines, nextStep, whatsappLink } from "../../utils/orderJourney";
 
 const STATUS_WORDS = {
   pending: "Checking stock", confirmed: "Confirmed", shipped: "Sent", ready_for_collection: "Ready to collect", collected: "Collected",
@@ -97,6 +97,16 @@ export default function AdminOrderPage() {
     } finally { setBusy(false); }
   }
 
+  async function confirmLoaded(itemIndex, quantity) {
+    setBusy(true); setActionError("");
+    try {
+      const res = await api.post(`/orders/${id}/loading-items`, { itemIndex, quantity: Number(quantity) });
+      setOrder((prev) => ({ ...prev, ...res.data, user: prev?.user, replacementOrder: prev?.replacementOrder, adminReviewFlags: res.data.adminReviewFlags || prev?.adminReviewFlags }));
+    } catch (err) {
+      setActionError(err.response?.data?.message || "The loading confirmation could not be saved. If fewer are available, resolve it as an unavailable item instead.");
+    } finally { setBusy(false); }
+  }
+
   async function submitCorrection(d, payload) {
     setBusy(true);
     try {
@@ -177,7 +187,15 @@ export default function AdminOrderPage() {
           <ul className="divide-y divide-cream/10">
             {(order.items || []).map((item, index) => (
               <li key={index} className="flex items-start justify-between gap-3 py-2.5">
-                <span className="min-w-0"><span className="block text-[15px] text-cream">{item.name}</span><span className="block text-xs text-cream/55">Qty {item.quantity}{item.variantName ? ` · ${item.variantName}` : ""}</span></span>
+                <span className="min-w-0">
+                  <span className="block text-[15px] text-cream">{item.name}</span>
+                  <span className="block text-xs text-cream/55">Qty {item.quantity}{item.variantName ? ` · ${item.variantName}` : ""}</span>
+                  {order.loadingCheckpointRequired && order.status === "confirmed" && (itemLoaded(item)
+                    ? <span className="mt-1 block text-xs text-emerald-200">Loaded · {item.loadedBy?.name || "Staff"}</span>
+                    : (isCash(order) || order.paymentStatus === "paid")
+                      ? <button type="button" disabled={busy} onClick={() => confirmLoaded(index, item.quantity)} className="mt-2 min-h-10 rounded-xl border border-mall-accent/40 px-3 text-xs font-semibold text-mall-accent disabled:opacity-50">I counted {item.quantity}: confirm loaded</button>
+                      : <span className="mt-1 block text-xs text-amber-200">Waiting for payment before loading.</span>)}
+                </span>
                 <span className="shrink-0 text-sm text-cream/85">{money(Number(item.price || 0) * Number(item.quantity || 0))}</span>
               </li>
             ))}
@@ -218,6 +236,7 @@ export default function AdminOrderPage() {
           <div className="flex flex-wrap gap-2">
             {!closed && <button type="button" disabled={busy || staffRequest?.status === "pending"} onClick={() => setDialog({ type: "cancel" })} className="h-10 rounded-xl border border-red-300/30 px-4 text-sm text-red-200 disabled:opacity-40">{canApprove ? "Cancel order" : "Request cancellation"}</button>}
             <button type="button" disabled={busy} onClick={() => setDialog({ type: "correct", mode: "customer" })} className="h-10 rounded-xl border border-cream/15 px-4 text-sm text-cream/80 disabled:opacity-40">Correct customer details</button>
+            {isCash(order) && ["unpaid", "failed"].includes(order.paymentStatus) && ["collected", "delivered"].includes(order.status) && <button type="button" disabled={busy} onClick={async () => { setActionError(""); try { const res = await api.put(`/orders/${id}/payment-status`, { paymentStatus: "paid" }); setOrder((prev) => ({ ...prev, ...res.data, user: prev?.user, replacementOrder: prev?.replacementOrder, adminReviewFlags: res.data.adminReviewFlags || prev?.adminReviewFlags })); } catch (err) { setActionError(err.response?.data?.message || "Could not record the payment."); } }} className="h-10 rounded-xl border border-emerald-300/30 px-4 text-sm text-emerald-200 disabled:opacity-40">Mark cash as received</button>}
             {kind !== "pickup" && <button type="button" disabled={busy} onClick={() => setDialog({ type: "correct", mode: "destination" })} className="h-10 rounded-xl border border-cream/15 px-4 text-sm text-cream/80 disabled:opacity-40">Correct delivery address</button>}
             {["cancelled", "expired", "unavailable"].includes(order.status) && order.paymentStatus === "paid" && !order.storeBalanceCreditedAt && <button type="button" disabled={busy} onClick={() => put("/status", { status: order.status })} className="h-10 rounded-xl border border-amber-300/30 px-4 text-sm text-amber-100 disabled:opacity-40">Retry store balance credit</button>}
           </div>
