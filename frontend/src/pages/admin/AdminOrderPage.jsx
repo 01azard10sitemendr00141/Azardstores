@@ -111,14 +111,14 @@ export default function AdminOrderPage() {
 
   return (
     <div className="mx-auto max-w-3xl">
-      <Link to="/admin/orders" className="mb-3 inline-flex min-h-10 items-center gap-2 text-sm font-semibold text-cream/80 hover:text-cream"><ArrowLeft size={16} aria-hidden="true" /> Orders</Link>
-      <header className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="font-mono-tag text-[10px] uppercase tracking-[0.16em] text-mall-accent">Order #{code}</p>
-          <h1 className="mt-1 break-words font-display text-[28px] leading-tight text-cream">{customer.name}</h1>
-          <p className="mt-1 text-xs text-cream/55">{new Date(order.createdAt).toLocaleString("en-KE", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} · {FULFILMENT_LABEL[kind]}</p>
-        </div>
+      <div className="mb-3 flex items-center gap-2">
+        <Link to="/admin/orders" aria-label="Back to orders" className="-ml-2 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-cream/80 hover:bg-cream/10 hover:text-cream"><ArrowLeft size={20} aria-hidden="true" /></Link>
+        <h1 className="min-w-0 flex-1 truncate font-mono-tag text-sm font-semibold uppercase tracking-[0.12em] text-cream">Order #{code}</h1>
         <span className={`shrink-0 rounded-full border px-3 py-1 text-xs font-bold ${closed && !["collected", "delivered"].includes(order.status) ? "border-red-300/30 text-red-200" : "border-mall-accent/40 text-mall-accent"}`}>{STATUS_WORDS[order.status] || order.status}</span>
+      </div>
+      <header className="mb-1">
+        <p className="break-words font-display text-[28px] leading-tight text-cream">{customer.name}</p>
+        <p className="mt-1 text-xs text-cream/55">{new Date(order.createdAt).toLocaleString("en-KE", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} · {FULFILMENT_LABEL[kind]}</p>
       </header>
 
       <Journey order={order} />

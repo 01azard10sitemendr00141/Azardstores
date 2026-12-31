@@ -268,7 +268,7 @@ export default function AdminLayout() {
             </button>
           </div>
         </div>
-        <div className="mx-auto w-full max-w-6xl px-4 pb-8 pt-4 sm:px-6 sm:pt-8 2xl:max-w-7xl">
+        <div className="mx-auto w-full max-w-6xl px-4 pb-8 pt-2 sm:px-6 sm:pt-8 2xl:max-w-7xl">
           <Outlet />
         </div>
       </main>
