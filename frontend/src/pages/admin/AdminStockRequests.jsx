@@ -504,7 +504,7 @@ function RequestCard({ request, queueIndex, suppliers, savingId, onConfirm, onUn
       <div className="mb-2 flex items-center gap-2">
         {onBack && <button type="button" onClick={onBack} aria-label="Back to all requests" className="-ml-2 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-cream/80 hover:bg-cream/10"><ArrowLeft size={20} aria-hidden="true" /></button>}
         <h2 className="min-w-0 flex-1 truncate font-mono-tag text-sm font-semibold uppercase tracking-[0.12em] text-cream">Request #{String(request._id).slice(-6).toUpperCase()}</h2>
-        <span className={`shrink-0 border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide ${statusConfig.surface} ${statusConfig.tone}`}>{statusConfig.label}</span>
+        <span className={`shrink-0 border px-2.5 py-1 text-xs font-semibold uppercase tracking-wide ${statusConfig.surface} ${statusConfig.tone}`}>{statusConfig.label}</span>
       </div>
       <header className="border-b border-cream/10 pb-3">
         <p className="font-display text-[26px] leading-tight text-cream">{request.guestInfo?.name || "Registered customer"}</p>
@@ -536,7 +536,7 @@ function RequestCard({ request, queueIndex, suppliers, savingId, onConfirm, onUn
           )}
         </div>
         {["checking", "partial", "customer_action", "quoted"].includes(request.status) && (
-          <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.12em] text-cream/42">
+          <p className="mb-2 text-xs font-semibold uppercase tracking-[0.12em] text-cream/65">
             {resolvedCount} of {request.items.length} decisions complete
             <span className="px-2 text-cream/20">·</span>
             {pendingCount} need review
@@ -547,7 +547,7 @@ function RequestCard({ request, queueIndex, suppliers, savingId, onConfirm, onUn
         <div className="border-y border-cream/10">
           <table className="hidden w-full table-fixed border-collapse 2xl:table" aria-label={`Product ledger for stock request ${String(request._id).slice(-6).toUpperCase()}`}>
             <thead>
-              <tr className="text-left text-[9px] uppercase tracking-[0.12em] text-cream/32">
+              <tr className="text-left text-[11px] uppercase tracking-[0.12em] text-cream/55">
                 <th className="w-[18%] px-3 py-2.5">Product / qty</th>
                 <th className="w-[13%] px-3 py-2.5">Supplier</th>
                 <th className="w-[10%] px-3 py-2.5">Supplier cost</th>
@@ -743,12 +743,12 @@ function ItemRowMobile({ request, item, itemIndex, suppliers, saving, finalLine,
   const finalAvailable = finalLine && progress.unavailable === 0;
 
   return (
-    <article role="listitem" className={`border-l-2 ${rowAccent} px-3 py-3`}>
+    <article role="listitem" className={`border-l-2 ${rowAccent} py-4 pl-3 pr-1`}>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="font-mono-tag text-[9px] text-cream/28">L{String(itemIndex + 1).padStart(2, "0")}</p>
-          <h3 className="mt-1 text-[13px] font-semibold leading-snug text-cream">{item.name}{item.variantName ? ` / ${item.variantName}` : ""}</h3>
-          <p className="mt-1 text-[9px] uppercase tracking-[0.12em] text-cream/35">Qty <span className="text-sm text-cream/85">{item.quantity}</span></p>
+          <p className="font-mono-tag text-[11px] text-cream/50">L{String(itemIndex + 1).padStart(2, "0")}</p>
+          <h3 className="mt-1 text-[15px] font-semibold leading-snug text-cream">{item.name}{item.variantName ? ` / ${item.variantName}` : ""}</h3>
+          <p className="mt-1 text-[11px] uppercase tracking-[0.12em] text-cream/60">Qty <span className="text-sm text-cream/85">{item.quantity}</span></p>
         </div>
         <StateBadge availability={availability} requestStatus={request.status} />
       </div>
@@ -764,7 +764,7 @@ function ItemRowMobile({ request, item, itemIndex, suppliers, saving, finalLine,
         </dl>
       ) : availability === "unavailable" ? (
         <div className="mt-3 border-t border-cream/8 pt-3 text-[11px]">
-          <p className="text-[9px] uppercase tracking-wide text-cream/30">Reason</p>
+          <p className="text-[11px] uppercase tracking-wide text-cream/55">Reason</p>
           <p className="mt-1 text-red-100/70">{item.unavailableReason || "No reason provided"}</p>
           <RecordedTime item={item} />
           <ReopenDecision request={request} item={item} saving={saving} onReopen={onReopen} />
@@ -772,26 +772,26 @@ function ItemRowMobile({ request, item, itemIndex, suppliers, saving, finalLine,
       ) : ["checking", "partial"].includes(request.status) ? (
         <div className="mt-3 grid grid-cols-2 gap-2 border-t border-cream/8 pt-3">
           {needsReconfirmation && (
-            <p className="col-span-2 text-[10px] font-semibold uppercase tracking-wide text-amber-200">
+            <p className="col-span-2 text-xs font-semibold uppercase tracking-wide text-amber-200">
               {item.confirmedAt ? "Confirmation is older than 2 hours" : "Recheck required before quote"}
             </p>
           )}
-          <label className="col-span-2 text-[10px] text-cream/45">
+          <label className="col-span-2 text-xs text-cream/65">
             Supplier
             <select value={fields.supplierId} onChange={(event) => setFields({ ...fields, supplierId: event.target.value })} className={fieldClass}>
               <option value="">Select supplier</option>
               {suppliers.map((supplier) => <option key={supplier._id} value={supplier._id}>{supplier.name}</option>)}
             </select>
           </label>
-          <label className="text-[10px] text-cream/45">
+          <label className="text-xs text-cream/65">
             Supplier cost
             <input aria-label={`Supplier cost for ${item.name}`} type="number" min="0" step="0.01" value={fields.supplierUnitCost} onChange={(event) => setFields({ ...fields, supplierUnitCost: event.target.value })} className={fieldClass} />
           </label>
-          <label className="text-[10px] text-cream/45">
+          <label className="text-xs text-cream/65">
             Customer price
             <input aria-label={`Customer price for ${item.name}`} type="number" min="0" step="0.01" value={fields.confirmedCustomerPrice} onChange={(event) => setFields({ ...fields, confirmedCustomerPrice: event.target.value })} className={fieldClass} />
           </label>
-          <label className="col-span-2 text-[10px] text-cream/45">
+          <label className="col-span-2 text-xs text-cream/65">
             Transfer time (hours)
             <input aria-label={`Transfer hours for ${item.name}`} type="number" min="1" step="1" value={fields.transferTimeHours} onChange={(event) => setFields({ ...fields, transferTimeHours: event.target.value })} className={fieldClass} />
           </label>
@@ -800,24 +800,24 @@ function ItemRowMobile({ request, item, itemIndex, suppliers, saving, finalLine,
             aria-busy={saving}
             disabled={saving || !fields.supplierId || fields.supplierUnitCost === "" || fields.confirmedCustomerPrice === "" || fields.transferTimeHours === ""}
             onClick={() => onConfirm(fields)}
-            className="col-span-2 inline-flex min-h-11 items-center justify-center gap-2 border border-emerald-300/25 bg-emerald-300/5 px-3 text-xs font-semibold text-emerald-200 transition enabled:hover:border-emerald-300/50 enabled:hover:bg-emerald-300/10 disabled:cursor-not-allowed disabled:opacity-40"
+            className="col-span-2 inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-emerald-300/25 bg-emerald-300/5 px-3 text-sm font-semibold text-emerald-200 transition enabled:hover:border-emerald-300/50 enabled:hover:bg-emerald-300/10 disabled:cursor-not-allowed disabled:opacity-40"
           >
             <PackageCheck size={14} />
             {saving ? "Confirming…" : needsReconfirmation
               ? (finalLine && progress.unavailable === 0 ? "Reconfirm & start 12-hour quote" : "Reconfirm availability")
               : finalAvailable ? "Confirm & start 12-hour quote" : finalLine ? "Set aside exact qty · customer choice" : `Set aside ${item.quantity} · available`}
           </button>
-          <label className="col-span-2 text-[10px] text-cream/45">
+          <label className="col-span-2 text-xs text-cream/65">
             <span className="sr-only">Unavailable reason</span>
             <input aria-label={`Unavailable reason for ${item.name}`} maxLength={500} value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Unavailable reason (optional)" className={`${fieldClass} mt-0`} />
           </label>
-          <button type="button" disabled={saving} onClick={() => onUnavailable(reason)} className="col-span-2 inline-flex min-h-11 items-center justify-center gap-2 border border-red-300/20 px-3 text-xs font-medium text-red-200 transition enabled:hover:border-red-300/45 enabled:hover:bg-red-300/5 disabled:opacity-40">
+          <button type="button" disabled={saving} onClick={() => onUnavailable(reason)} className="col-span-2 inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-red-300/20 px-3 text-sm font-medium text-red-200 transition enabled:hover:border-red-300/45 enabled:hover:bg-red-300/5 disabled:opacity-40">
             <PackageX size={14} />
             Mark unavailable
           </button>
         </div>
       ) : (
-        <p className="mt-3 border-t border-cream/8 pt-3 text-[11px] text-cream/45">Read-only in this request state</p>
+        <p className="mt-3 border-t border-cream/8 pt-3 text-[11px] text-cream/65">Read-only in this request state</p>
       )}
     </article>
   );
@@ -825,7 +825,7 @@ function ItemRowMobile({ request, item, itemIndex, suppliers, saving, finalLine,
 
 function RecordedTime({ item }) {
   if (!item.confirmedAt) return null;
-  return <p className="mt-1 text-[9px] text-cream/35">Decision · {new Date(item.confirmedAt).toLocaleString("en-KE")}</p>;
+  return <p className="mt-1 text-[11px] text-cream/60">Decision · {new Date(item.confirmedAt).toLocaleString("en-KE")}</p>;
 }
 
 function ReopenDecision({ request, item, saving, onReopen }) {
@@ -839,7 +839,7 @@ function ReopenDecision({ request, item, saving, onReopen }) {
       type="button"
       disabled={saving}
       onClick={onReopen}
-      className="mt-2 block text-[9px] font-medium text-amber-200/75 underline decoration-amber-200/25 underline-offset-2 transition hover:text-amber-100 disabled:opacity-40"
+      className="mt-2 block text-[11px] font-medium text-amber-200/75 underline decoration-amber-200/25 underline-offset-2 transition hover:text-amber-100 disabled:opacity-40"
     >
       Correct decision
     </button>
@@ -847,7 +847,7 @@ function ReopenDecision({ request, item, saving, onReopen }) {
 }
 
 function ReadOnlyValue({ label, value }) {
-  return <p><span className="block text-[9px] uppercase tracking-wide text-cream/30">{label}</span><span className="mt-0.5 block text-cream/65">{value}</span></p>;
+  return <p><span className="block text-[11px] uppercase tracking-wide text-cream/55">{label}</span><span className="mt-0.5 block text-sm text-cream/90">{value}</span></p>;
 }
 
 function StateBadge({ availability, requestStatus }) {
@@ -913,7 +913,7 @@ function RequestActions({ request, saving, onAction, onRelease }) {
   return null;
 }
 
-const fieldClass = "mt-1 min-h-11 w-full border border-cream/10 bg-mall-800 px-2.5 text-xs text-cream outline-none focus:border-mall-accent";
+const fieldClass = "mt-1 min-h-12 w-full rounded-xl border border-cream/10 bg-mall-800 px-3 text-sm text-cream outline-none focus:border-mall-accent";
 
 function getProgress(items = []) {
   return items.reduce((result, item) => {
