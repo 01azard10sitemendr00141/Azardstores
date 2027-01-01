@@ -41,7 +41,7 @@ const STATUS_CONFIG = {
   converted: { label: "Converted", tone: "text-emerald-200", surface: "bg-emerald-300/10 border-emerald-300/20" },
 };
 
-export default function AdminStockRequests({ embedded = false }) {
+export default function AdminStockRequests({ embedded = false, onDetailChange }) {
   const [requests, setRequests] = useState([]);
   const [suppliers, setSuppliers] = useState([]);
   const status = "all";
@@ -271,6 +271,8 @@ export default function AdminStockRequests({ embedded = false }) {
 
   const selected = filteredRequests.find((request) => request._id === selectedId) || (wide ? filteredRequests[0] : null);
   const showingDetail = Boolean(selected) && (wide || Boolean(selectedId));
+  const detailOnly = showingDetail && !wide;
+  useEffect(() => { onDetailChange?.(detailOnly); return () => onDetailChange?.(false); }, [detailOnly]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <main>
@@ -325,9 +327,6 @@ export default function AdminStockRequests({ embedded = false }) {
           )}
           {showingDetail && selected && (
             <section aria-label="Request detail" className={wide ? "sticky top-4 min-w-0" : "min-w-0"}>
-              {!wide && (
-                <button type="button" onClick={() => setSelectedId("")} className="mb-3 inline-flex items-center gap-2 text-sm font-semibold text-cream/80 hover:text-cream"><ArrowLeft size={16} aria-hidden="true" /> All requests</button>
-              )}
               <RequestCard
                 key={selected._id}
                 request={selected}
@@ -340,6 +339,7 @@ export default function AdminStockRequests({ embedded = false }) {
                 onAction={action}
                 onRelease={openReleaseDialog}
                 onRefresh={() => load({ showLoading: false })}
+                onBack={wide ? null : () => setSelectedId("")}
               />
             </section>
           )}
@@ -479,7 +479,7 @@ function RequestRow({ request, active, onOpen }) {
   );
 }
 
-function RequestCard({ request, queueIndex, suppliers, savingId, onConfirm, onUnavailable, onReopen, onAction, onRelease, onRefresh }) {
+function RequestCard({ request, queueIndex, suppliers, savingId, onConfirm, onUnavailable, onReopen, onAction, onRelease, onRefresh, onBack }) {
   const progress = getProgress(request.items);
   const reconciliation = getReconciliation(request, progress);
   const statusConfig = getStatusConfig(request, progress, reconciliation);
@@ -500,40 +500,21 @@ function RequestCard({ request, queueIndex, suppliers, savingId, onConfirm, onUn
             : "bg-cream/30";
 
   return (
-    <article className="relative border border-cream/10 bg-mall-800/20">
-      <div className={`absolute inset-y-0 left-0 w-1 ${railTone}`} aria-hidden="true" />
-      <header className="grid gap-3 border-b border-cream/10 px-4 py-3 pl-5 sm:grid-cols-[minmax(0,1fr)_auto] sm:px-5">
-        <div className="grid min-w-0 grid-cols-[38px_minmax(0,1fr)] items-start gap-3">
-          <div className="border-r border-cream/10 pr-3">
-            <span className="font-mono-tag text-[9px] text-cream/30">NO.</span>
-            <p className="mt-0.5 font-display text-xl leading-none text-cream/80">{String(queueIndex).padStart(2, "0")}</p>
-          </div>
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <p className="font-mono-tag text-[10px] uppercase tracking-[0.12em] text-mall-orange">#{String(request._id).slice(-6).toUpperCase()}</p>
-              <span className={`border px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide ${statusConfig.surface} ${statusConfig.tone}`}>{statusConfig.label}</span>
-            </div>
-            <h2 className="mt-1 truncate font-display text-lg leading-tight text-cream">{request.guestInfo?.name || "Registered customer"}</h2>
-            <p className="mt-1 truncate text-[10px] text-cream/38">
-              {[request.guestInfo?.phone, request.guestInfo?.email].filter(Boolean).join("  /  ") || "No contact supplied"}
-            </p>
-          </div>
-        </div>
-        <div className="pl-[50px] sm:pl-0 sm:text-right">
-          <p className="font-mono-tag text-[9px] uppercase tracking-wide text-cream/32">{formatRelative(request.createdAt)}</p>
-          {isRequestOverdue(request, progress, reconciliation) && (
-            <p className="mt-1 text-[10px] font-semibold text-amber-200">Overdue · verification target passed</p>
-          )}
-          {!reconciliation && request.quoteExpiresAt && request.status === "quoted" && (
-            <p className="mt-1.5 text-[10px] font-semibold text-emerald-200">Expires · {new Date(request.quoteExpiresAt).toLocaleString("en-KE")}</p>
-          )}
-          {!reconciliation && request.status === "quoted" && getQuoteIssuedAt(request) && (
-            <p className="mt-1 text-[9px] text-emerald-200/65">Issued · {new Date(getQuoteIssuedAt(request)).toLocaleString("en-KE")}</p>
-          )}
-        </div>
+    <article className="relative">
+      <div className="mb-2 flex items-center gap-2">
+        {onBack && <button type="button" onClick={onBack} aria-label="Back to all requests" className="-ml-2 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-cream/80 hover:bg-cream/10"><ArrowLeft size={20} aria-hidden="true" /></button>}
+        <h2 className="min-w-0 flex-1 truncate font-mono-tag text-sm font-semibold uppercase tracking-[0.12em] text-cream">Request #{String(request._id).slice(-6).toUpperCase()}</h2>
+        <span className={`shrink-0 border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide ${statusConfig.surface} ${statusConfig.tone}`}>{statusConfig.label}</span>
+      </div>
+      <header className="border-b border-cream/10 pb-3">
+        <p className="font-display text-[26px] leading-tight text-cream">{request.guestInfo?.name || "Registered customer"}</p>
+        <p className="mt-1 break-words text-xs text-cream/70">{[request.guestInfo?.phone, request.guestInfo?.email].filter(Boolean).join(" · ") || "No contact supplied"}</p>
+        <p className="mt-1 text-xs text-cream/50">{formatRelative(request.createdAt)} · {request.items.length} item{request.items.length === 1 ? "" : "s"}</p>
+        {isRequestOverdue(request, progress, reconciliation) && <p className="mt-1 text-xs font-semibold text-amber-200">Overdue · verification target passed</p>}
+        {!reconciliation && request.quoteExpiresAt && request.status === "quoted" && <p className="mt-1 text-xs font-semibold text-emerald-200">Quote held until {new Date(request.quoteExpiresAt).toLocaleString("en-KE")}</p>}
       </header>
 
-      <div className="px-4 py-3 pl-5 sm:px-5">
+      <div className="py-3">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-cream/8 pb-3" aria-live="polite">
           <div className="flex min-w-0 items-start gap-2.5">
           {reconciliation ? <AlertTriangle size={15} className="mt-0.5 shrink-0 text-amber-200" /> :

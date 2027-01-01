@@ -109,6 +109,7 @@ export default function AdminOrdersHome() {
   }, [stage, search, page]);
 
   const [requestCount, setRequestCount] = useState(0);
+  const [requestOpen, setRequestOpen] = useState(false);
   useEffect(() => { api.get("/admin-counts").then((res) => setRequestCount(res.data.inbox || 0)).catch(() => {}); }, [tab]);
   const load = tab === "all" ? loadAll : loadOverview;
   useEffect(() => { if (tab === "requests") { setLoading(false); return; } setLoading(true); setError(""); load(); }, [tab, load]);
@@ -135,10 +136,12 @@ export default function AdminOrdersHome() {
 
   return (
     <div>
+      {!(tab === "requests" && requestOpen) && <>
       <PageHeader eyebrow="Orders" title={TABS.find((t) => t.value === tab).label} meta={meta} />
       <FilterPills label="Orders view" items={TABS.map((t) => (t.value === "requests" ? { ...t, count: requestCount } : t))} value={tab} onChange={setTab} />
+      </>}
       <div className="mt-4">
-        {tab === "requests" ? <AdminStockRequests embedded /> : error ? <AdminLoadError message={error} onRetry={load} /> : loading && !(tab === "all" ? all.orders.length : data) ? (
+        {tab === "requests" ? <AdminStockRequests embedded onDetailChange={setRequestOpen} /> : error ? <AdminLoadError message={error} onRetry={load} /> : loading && !(tab === "all" ? all.orders.length : data) ? (
           <p className="py-14 text-center text-sm text-cream/45">Loading orders…</p>
         ) : tab === "today" ? (
           <>
