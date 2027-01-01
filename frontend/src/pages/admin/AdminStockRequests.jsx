@@ -41,7 +41,7 @@ const STATUS_CONFIG = {
   converted: { label: "Converted", tone: "text-emerald-200", surface: "bg-emerald-300/10 border-emerald-300/20" },
 };
 
-export default function AdminStockRequests() {
+export default function AdminStockRequests({ embedded = false }) {
   const [requests, setRequests] = useState([]);
   const [suppliers, setSuppliers] = useState([]);
   const status = "all";
@@ -277,10 +277,10 @@ export default function AdminStockRequests() {
       {!(showingDetail && !wide) && (
         <header className="mb-3">
           <div className="flex items-end justify-between gap-3">
-            <div>
+            {embedded ? <p className="text-sm text-cream/60">New requests wait here for your stock check.</p> : <div>
               <p className="font-mono-tag text-[10px] uppercase tracking-[0.16em] text-mall-accent">Needs you now</p>
               <h1 className="mt-1 font-display text-[28px] leading-none text-cream">Stock requests</h1>
-            </div>
+            </div>}
             <button type="button" onClick={() => load({ showLoading: false })} disabled={loading} aria-label="Refresh" className="inline-flex h-10 w-10 items-center justify-center rounded-full text-cream/70 hover:text-cream disabled:opacity-50">
               <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
             </button>

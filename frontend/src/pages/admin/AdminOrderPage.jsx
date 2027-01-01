@@ -265,7 +265,7 @@ export default function AdminOrderPage() {
                 </ul>
               </details>
             )}
-            <Link to="/admin/stock-requests" className="mt-2 inline-block text-xs text-mall-accent underline">Open the Inbox</Link>
+            <Link to="/admin/orders?tab=requests" className="mt-2 inline-block text-xs text-mall-accent underline">Open the Requests tab</Link>
           </Section>
         )}
 

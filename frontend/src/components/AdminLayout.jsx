@@ -1,7 +1,7 @@
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useEffect, useRef, useState } from "react";
 import {
-  LayoutDashboard, Layers, Store, Package, ShoppingBag, LogOut, Tag, Award, Users, Settings, BarChart3, Sparkles, Home, Menu, X, Truck, ClipboardList, ArrowRightLeft, Warehouse, PanelLeftClose, PanelLeftOpen, Inbox as InboxIcon, MoreHorizontal,
+  LayoutDashboard, Layers, Store, Package, ShoppingBag, LogOut, Tag, Award, Users, Settings, BarChart3, Sparkles, Home, Menu, X, Truck, ClipboardList, ArrowRightLeft, PanelLeftClose, PanelLeftOpen, MoreHorizontal,
 } from "lucide-react";
 import api from "../api/client";
 import { connectRealtime } from "../api/realtime";
@@ -25,7 +25,6 @@ const NAV_GROUPS = [
     { perm: "stock", to: "/admin/stock-operations", label: "Stock Operations", icon: ArrowRightLeft },
     { perm: "orders", to: "/admin/orders", label: "Orders", icon: ShoppingBag },
     { perm: "stock", to: "/admin/purchase-orders", label: "Purchase Orders", icon: ClipboardList },
-    { perm: "orders", to: "/admin/stock-requests", label: "Inbox", icon: Warehouse },
     { perm: "stock", to: "/admin/suppliers", label: "Suppliers", icon: Store },
     { perm: "orders", to: "/admin/delivery", label: "Delivery", icon: Truck },
     { perm: "customers", to: "/admin/customers", label: "Customers", icon: Users },
@@ -38,7 +37,6 @@ const NAV_GROUPS = [
 
 const LEVEL_NAMES = { owner: "Owner", manager: "Manager", orders: "Orders staff", stock: "Stock staff" };
 const TAB_LINKS = [
-  { perm: "orders", to: "/admin/stock-requests", label: "Inbox", icon: InboxIcon },
   { perm: "orders", to: "/admin/orders", label: "Orders", icon: ShoppingBag },
   { perm: "stock", to: "/admin/products", label: "Products", icon: Package },
 ];
@@ -61,7 +59,7 @@ export default function AdminLayout() {
   const location = useLocation();
   const refreshRef = useRef(() => {});
   const [counts, setCounts] = useState({ inbox: 0, orders: 0 });
-  const countFor = (to) => (to === "/admin/stock-requests" ? counts.inbox : to === "/admin/orders" ? counts.orders : 0);
+  const countFor = (to) => (to === "/admin/orders" ? counts.inbox + counts.orders : 0);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [desktopNavOpen, setDesktopNavOpen] = useState(true);
   const mobileMenuButtonRef = useRef(null);

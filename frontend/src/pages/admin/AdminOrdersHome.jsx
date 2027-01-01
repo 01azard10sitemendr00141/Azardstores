@@ -5,6 +5,7 @@ import api from "../../api/client";
 import { connectRealtime } from "../../api/realtime";
 import AdminLoadError from "../../components/AdminLoadError";
 import { FilterPills, PageHeader } from "../../components/admin/AdminUI";
+import AdminStockRequests from "./AdminStockRequests";
 import AdminPagination from "../../components/AdminPagination";
 import { downloadCsv } from "../../utils/downloadCsv";
 import { FULFILMENT_LABEL, ago, customerOf, fulfilmentOf, isCash, money, nextStep, problemNote } from "../../utils/orderJourney";
@@ -38,7 +39,7 @@ function OrderRow({ order, note }) {
   );
 }
 
-const TABS = [{ value: "today", label: "Today" }, { value: "ready", label: "Ready" }, { value: "all", label: "All" }];
+const TABS = [{ value: "requests", label: "Requests" }, { value: "today", label: "Today" }, { value: "ready", label: "Ready" }, { value: "all", label: "All" }];
 const STAGES = [
   { value: "", label: "All" }, { value: "confirmed", label: "Preparing" }, { value: "shipped", label: "Shipped" },
   { value: "ready_for_collection", label: "Ready" }, { value: "collected", label: "Collected" }, { value: "delivered", label: "Delivered" },
@@ -107,15 +108,17 @@ export default function AdminOrdersHome() {
       .finally(() => setLoading(false));
   }, [stage, search, page]);
 
+  const [requestCount, setRequestCount] = useState(0);
+  useEffect(() => { api.get("/admin-counts").then((res) => setRequestCount(res.data.inbox || 0)).catch(() => {}); }, [tab]);
   const load = tab === "all" ? loadAll : loadOverview;
-  useEffect(() => { setLoading(true); setError(""); load(); }, [tab, load]);
+  useEffect(() => { if (tab === "requests") { setLoading(false); return; } setLoading(true); setError(""); load(); }, [tab, load]);
   useEffect(() => {
     const socket = connectRealtime();
-    const refresh = () => { if (!document.hidden) load(); };
+    const refresh = () => { if (!document.hidden && tab !== "requests") load(); };
     ["new-order", "order-status-updated", "order-details-updated", "order-cancellation-updated"].forEach((name) => socket.on(name, refresh));
     const timer = setInterval(refresh, 30000);
     return () => { clearInterval(timer); socket.disconnect(); };
-  }, [load]);
+  }, [load, tab]);
 
   const d = data || { cancels: [], problems: [], prepare: [], shipped: [], ready: [], review: [], unmatched: 0 };
   const cashOwed = unique([...d.prepare, ...d.shipped, ...d.ready]).filter((o) => isCash(o) && o.paymentStatus !== "paid").reduce((sum, o) => sum + Number(o.totalAmount || 0), 0);
@@ -128,14 +131,14 @@ export default function AdminOrdersHome() {
     const bx = b.pickup?.collectBy ? new Date(b.pickup.collectBy).getTime() : Infinity;
     return ax - bx;
   });
-  const meta = tab === "today" ? (loading && !data ? "Loading…" : needsCount ? `${needsCount} need${needsCount === 1 ? "s" : ""} you` : "All caught up") : tab === "ready" ? `${readyList.length} waiting` : "Every order";
+  const meta = tab === "requests" ? (requestCount ? `${requestCount} to check` : "No requests waiting") : tab === "today" ? (loading && !data ? "Loading…" : needsCount ? `${needsCount} need${needsCount === 1 ? "s" : ""} you` : "All caught up") : tab === "ready" ? `${readyList.length} waiting` : "Every order";
 
   return (
     <div>
       <PageHeader eyebrow="Orders" title={TABS.find((t) => t.value === tab).label} meta={meta} />
-      <FilterPills label="Orders view" items={TABS} value={tab} onChange={setTab} />
+      <FilterPills label="Orders view" items={TABS.map((t) => (t.value === "requests" ? { ...t, count: requestCount } : t))} value={tab} onChange={setTab} />
       <div className="mt-4">
-        {error ? <AdminLoadError message={error} onRetry={load} /> : loading && !(tab === "all" ? all.orders.length : data) ? (
+        {tab === "requests" ? <AdminStockRequests embedded /> : error ? <AdminLoadError message={error} onRetry={load} /> : loading && !(tab === "all" ? all.orders.length : data) ? (
           <p className="py-14 text-center text-sm text-cream/45">Loading orders…</p>
         ) : tab === "today" ? (
           <>
