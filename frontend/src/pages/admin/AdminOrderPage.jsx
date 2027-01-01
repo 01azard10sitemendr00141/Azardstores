@@ -53,9 +53,10 @@ export default function AdminOrderPage() {
   const [actionError, setActionError] = useState("");
   const [busy, setBusy] = useState(false);
   const [dialog, setDialog] = useState(null);
+  const [requestInfo, setRequestInfo] = useState(null);
 
   const load = useCallback(() => api.get(`/orders/${id}/admin-view`)
-    .then((res) => { setOrder(res.data); setError(""); })
+    .then((res) => { setOrder(res.data); setRequestInfo(res.data.stockRequest && typeof res.data.stockRequest === "object" ? res.data.stockRequest : null); setError(""); })
     .catch((err) => setError(err.response?.status === 404 ? "This order could not be found." : "The order could not be loaded."))
     .finally(() => setLoading(false)), [id]);
 
@@ -142,6 +143,7 @@ export default function AdminOrderPage() {
       </div>
       <header className="mb-1">
         <p className="break-words font-display text-[28px] leading-tight text-cream">{customer.name}</p>
+        <p className="mt-1 break-words text-xs text-cream/70">{customer.phone || "No phone"}{customer.email ? ` · ${customer.email}` : " · No email"} · {order.user ? "Has an account" : "Guest"}</p>
         <p className="mt-1 text-xs text-cream/55">{new Date(order.createdAt).toLocaleString("en-KE", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} · {FULFILMENT_LABEL[kind]}</p>
       </header>
 
@@ -215,6 +217,7 @@ export default function AdminOrderPage() {
               <p>{address || "Address not recorded"}</p>
               {order.recipient?.name && <p>For <strong className="font-medium text-cream">{order.recipient.name}</strong> {order.recipient.phone}</p>}
               {order.deliveryInstructions && <p className="text-xs text-cream/55">Customer note: {order.deliveryInstructions}</p>}
+              {order.deliveryRoute?.serviceType === "parcel" && order.deliveryRoute?.carrier && <p className="text-xs text-cream/55">{order.deliveryRoute.carrier}{order.deliveryRoute.officeName ? ` · ${order.deliveryRoute.officeName}` : ""}{order.deliveryRoute.officeAddress ? ` · ${order.deliveryRoute.officeAddress}` : ""}{order.deliveryRoute.estimatedDays ? ` · about ${order.deliveryRoute.estimatedDays} days` : ""}</p>}
               {order.parcelReference && <p className="text-xs text-cream/55">Parcel reference {order.parcelReference}{order.collectionBranch ? ` · ${order.collectionBranch}` : ""}</p>}
             </div>
           )}
@@ -230,6 +233,59 @@ export default function AdminOrderPage() {
             ))}
           </div>
           {kind === "pickup" && <div className="mt-3"><AdminPickupPanel order={order} onUpdated={(updated) => setOrder((prev) => ({ ...prev, ...updated, user: prev?.user, replacementOrder: prev?.replacementOrder }))} /></div>}
+        </Section>
+
+        {requestInfo && (
+          <Section title="The request">
+            <ul>
+              {requestInfo.items?.map((item) => {
+                const price = item.confirmedCustomerPrice;
+                const cost = item.supplierUnitCost;
+                const qty = item.confirmedQuantity ?? item.quantity;
+                return (
+                  <li key={item._id} className="border-b border-cream/10 py-2.5 last:border-0">
+                    <p className="text-[15px] text-cream">{item.name}{item.variantName ? ` · ${item.variantName}` : ""} <span className="text-cream/55">× {item.quantity}</span></p>
+                    {item.availabilityStatus === "unavailable"
+                      ? <p className="text-xs text-amber-200">Not available{item.unavailableReason ? `: ${item.unavailableReason}` : ""}</p>
+                      : <p className="text-xs text-cream/60">
+                        Listed {money(item.catalogPrice)}{price != null ? ` · quoted ${money(price)} each` : ""}{item.confirmedQuantity != null && item.confirmedQuantity !== item.quantity ? ` · ${item.confirmedQuantity} confirmed` : ""}{item.transferTimeHours ? ` · ready in ${item.transferTimeHours} h` : ""}
+                      </p>}
+                    {canApprove && cost != null && price != null && <p className="text-xs text-cream/50">Cost {money(cost)} each{item.supplier?.name ? ` · ${item.supplier.name}` : ""} · margin {money((Number(price) - Number(cost)) * Number(qty))}</p>}
+                    {item.confirmedAt && <p className="text-[11px] text-cream/40">Checked {new Date(item.confirmedAt).toLocaleString("en-KE", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}{item.confirmedBy?.name ? ` by ${item.confirmedBy.name}` : ""}</p>}
+                  </li>
+                );
+              })}
+            </ul>
+            {requestInfo.quoteExpiresAt && <p className="mt-2 text-xs text-cream/55">Quote held until {new Date(requestInfo.quoteExpiresAt).toLocaleString("en-KE", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</p>}
+            {requestInfo.events?.length > 0 && (
+              <details className="mt-2 text-xs text-cream/55">
+                <summary className="min-h-10 cursor-pointer py-2 font-semibold text-cream/75">Request history</summary>
+                <ul className="space-y-1.5 border-l border-cream/15 pl-3">
+                  {[...requestInfo.events].reverse().map((event, i) => <li key={i}>{event.label}{event.note ? `: ${event.note}` : ""} <span className="text-cream/35">· {new Date(event.createdAt).toLocaleString("en-KE", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</span></li>)}
+                </ul>
+              </details>
+            )}
+            <Link to="/admin/stock-requests" className="mt-2 inline-block text-xs text-mall-accent underline">Open the Inbox</Link>
+          </Section>
+        )}
+
+        <Section title="Payment details">
+          <div className="space-y-1 text-sm text-cream/75">
+            <p>Method: {({ cod: "Cash", mpesa: "M-Pesa", paystack: "Card (Paystack)", store_balance: "Store Balance", pending: "Not chosen yet" })[order.paymentMethod] || order.paymentMethod} · {order.paymentStatus}{order.paymentTestMode ? " · test payment" : ""}</p>
+            {Number(order.storeBalanceApplied) > 0 && <p>Store Balance used: {money(order.storeBalanceApplied)} ({order.storeBalanceStatus})</p>}
+            {order.storeBalanceCreditedAt && <p>Returned to Store Balance: {money(order.storeBalanceCreditedAmount ?? order.storeBalanceAmount)} on {new Date(order.storeBalanceCreditedAt).toLocaleDateString("en-KE")}</p>}
+            {order.replacementFor && <p>Replacement for <Link className="text-mall-accent underline" to={`/admin/orders/${order.replacementFor}`}>order #{String(order.replacementFor).slice(-6).toUpperCase()}</Link>{Number(order.replacementPriceDifference) ? ` · price difference ${money(order.replacementPriceDifference)}` : ""}</p>}
+          </div>
+          {order.paymentAttempts?.length > 0 && (
+            <ul className="mt-2 space-y-1.5 text-xs text-cream/60">
+              {order.paymentAttempts.map((attempt) => (
+                <li key={attempt.reference} className="break-all border-l border-cream/15 pl-3">
+                  {attempt.provider === "mpesa" ? "M-Pesa" : "Card"} · {attempt.status}{attempt.phone ? ` · ${attempt.phone}` : ""} · {new Date(attempt.createdAt).toLocaleString("en-KE", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}<br />
+                  <span className="text-cream/40">Ref {attempt.reference}</span>
+                </li>
+              ))}
+            </ul>
+          )}
         </Section>
 
         <Section title="More">

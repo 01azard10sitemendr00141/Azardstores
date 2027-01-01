@@ -11,7 +11,7 @@ const Settings = require("../models/Settings");
 const StockRequest = require("../models/StockRequest");
 const { protect, requireRole, optionalAuth, requirePermission } = require("../middleware/auth");
 const { sendOrderConfirmationEmail, sendOrderUpdateEmail, sendEmail } = require("../utils/email");
-const { levelOf } = require("../utils/permissions");
+const { levelOf, can } = require("../utils/permissions");
 const { isEmailVerificationLive, isPhoneVerificationLive } = require("../config/verification");
 const { normalizePhone } = require("../utils/normalizePhone");
 const { toCsv } = require("../utils/csvExport");
@@ -654,9 +654,18 @@ router.get("/:id/admin-view", protect, requirePermission("orders"), async (req, 
     const order = await Order.findOne({ $and: [adminOrdersVisibilityFilter(), { _id: req.params.id }] })
       .populate("user", "name email phone storeBalance")
       .populate("items.loadedBy", "name")
-      .populate("replacementOrder", "status totalAmount paymentStatus replacementPriceDifference storeBalanceApplied storeBalanceStatus");
+      .populate("replacementOrder", "status totalAmount paymentStatus replacementPriceDifference storeBalanceApplied storeBalanceStatus")
+      .populate({ path: "stockRequest", select: "status items events quoteExpiresAt createdAt", populate: [{ path: "items.supplier", select: "name" }, { path: "items.confirmedBy", select: "name" }] });
     if (!order) return res.status(404).json({ message: "Order not found" });
-    res.json(await withReviewFlags(order));
+    const result = await withReviewFlags(order);
+    // Supplier cost and supplier names are profit information: Owner and Manager only.
+    if (result.stockRequest?.items && !can(req.user, "analytics")) {
+      result.stockRequest.items = result.stockRequest.items.map((item) => {
+        const { supplierUnitCost, supplier, ...rest } = item;
+        return rest;
+      });
+    }
+    res.json(result);
   } catch (err) {
     next(err);
   }
